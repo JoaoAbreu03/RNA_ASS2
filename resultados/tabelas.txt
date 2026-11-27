@@ -1,0 +1,79 @@
+
+Concrete - modelos de referencia no teste:
+  regressao linear  RMSE 6.473 MPa | MAE 5.087 | R2 0.840
+
+Concrete - teste (30 runs), unidades originais
+Arquitetura     Alg.         RMSE (MPa)              R2  mediana   melhor     pior  tempo(s)   falhas
+A - Referencia  GD       5.257 +/- 0.370  0.894 +/- 0.015    5.325    4.646    6.402     18.71        0
+A - Referencia  Adam     5.099 +/- 0.272  0.901 +/- 0.011    5.084    4.595    5.688     43.64        0
+A - Referencia  BFGS     5.169 +/- 0.357  0.898 +/- 0.014    5.171    4.444    6.160      2.12        0
+B - Larga       GD       4.404 +/- 0.134  0.926 +/- 0.004    4.402    4.138    4.681     21.57        0
+B - Larga       Adam     4.282 +/- 0.124  0.930 +/- 0.004    4.294    3.976    4.600     60.47        0
+B - Larga       BFGS     4.517 +/- 0.180  0.922 +/- 0.006    4.517    4.083    4.923     40.65        0
+C - Profunda    GD       5.142 +/- 0.377  0.899 +/- 0.015    5.150    4.548    5.958     79.85        0
+C - Profunda    Adam     5.771 +/- 0.370  0.873 +/- 0.016    5.801    4.945    6.680    104.55        0
+C - Profunda    BFGS     5.161 +/- 0.627  0.897 +/- 0.025    5.109    4.089    6.400     42.60        0
+  A - Referencia  Mini-batch GD  MAE 3.983 +/- 0.293 | melhor epoch mediana  526 | gradientes completos 1000
+  A - Referencia  Adam           MAE 3.845 +/- 0.213 | melhor epoch mediana  509 | gradientes completos 1000
+  A - Referencia  BFGS           MAE 3.887 +/- 0.276 | melhor epoch mediana  233 | gradientes completos 1000
+  B - Larga       Mini-batch GD  MAE 3.290 +/- 0.131 | melhor epoch mediana  562 | gradientes completos 1000
+  B - Larga       Adam           MAE 3.171 +/- 0.135 | melhor epoch mediana  443 | gradientes completos 1000
+  B - Larga       BFGS           MAE 3.356 +/- 0.137 | melhor epoch mediana  114 | gradientes completos 1000
+  C - Profunda    Mini-batch GD  MAE 3.656 +/- 0.294 | melhor epoch mediana  580 | gradientes completos 1000
+  C - Profunda    Adam           MAE 4.084 +/- 0.271 | melhor epoch mediana  207 | gradientes completos 1000
+  C - Profunda    BFGS           MAE 3.672 +/- 0.436 | melhor epoch mediana  116 | gradientes completos 1000
+
+Concrete - comparacao direta dos algoritmos (RMSE de teste, 30 runs emparelhadas)
+Arquitetura     Alg.  vitorias rank med.    mediana  epochs a 5%  seg. a 5%
+A - Referencia  GD        7/30      2.13      5.325          208       3.89
+A - Referencia  Adam     14/30      1.87      5.084          225      12.40
+A - Referencia  BFGS      9/30      2.00      5.171          171       0.37
+  Wilcoxon emparelhado:  GD vs Adam p = 0.106 -> sem diferenca |  GD vs BFGS p = 0.658 -> sem diferenca |  Adam vs BFGS p = 0.465 -> sem diferenca 
+B - Larga       GD        7/30      1.97      4.402          372       7.93
+B - Larga       Adam     22/30      1.33      4.294          299      17.82
+B - Larga       BFGS      1/30      2.70      4.517           96       3.68
+  Wilcoxon emparelhado:  GD vs Adam p = 0.001 -> Adam melhor |  GD vs BFGS p = 0.001 -> GD melhor |  Adam vs BFGS p = 0.000 -> Adam melhor 
+C - Profunda    GD       11/30      1.67      5.150          332      27.84
+C - Profunda    Adam      2/30      2.67      5.801          128      15.02
+C - Profunda    BFGS     17/30      1.67      5.109          100       4.08
+  Wilcoxon emparelhado:  GD vs Adam p = 0.000 -> GD melhor |  GD vs BFGS p = 0.644 -> sem diferenca |  Adam vs BFGS p = 0.000 -> BFGS melhor 
+
+Melbourne - modelos de referencia no teste:
+  persistencia      RMSE 2.575 degC | MAE 2.037 | R2 0.563
+  AR linear         RMSE 2.190 degC | MAE 1.719 | R2 0.684
+
+Melbourne - teste (30 runs), unidades originais
+Arquitetura     Alg.        RMSE (degC)              R2  mediana   melhor     pior  tempo(s)   falhas
+A - Referencia  GD       2.180 +/- 0.018  0.687 +/- 0.005    2.179    2.140    2.228     31.50        0
+A - Referencia  Adam     2.168 +/- 0.012  0.691 +/- 0.003    2.164    2.150    2.203     33.28        0
+A - Referencia  BFGS     2.182 +/- 0.013  0.686 +/- 0.004    2.180    2.154    2.209      1.43        0
+B - Larga       GD       2.187 +/- 0.017  0.685 +/- 0.005    2.181    2.162    2.225     37.77        0
+B - Larga       Adam     2.179 +/- 0.015  0.687 +/- 0.004    2.182    2.158    2.219     41.19        0
+B - Larga       BFGS     2.177 +/- 0.009  0.688 +/- 0.003    2.178    2.160    2.200     18.99        0
+C - Profunda    GD       2.186 +/- 0.021  0.685 +/- 0.006    2.190    2.139    2.247    108.34        0
+C - Profunda    Adam     2.171 +/- 0.020  0.690 +/- 0.006    2.172    2.133    2.208    119.60        0
+C - Profunda    BFGS     2.179 +/- 0.020  0.687 +/- 0.006    2.178    2.126    2.241     24.30        0
+  A - Referencia  Mini-batch GD  MAE 1.706 +/- 0.014 | melhor epoch mediana  126 | gradientes completos  500
+  A - Referencia  Adam           MAE 1.697 +/- 0.012 | melhor epoch mediana   63 | gradientes completos  500
+  A - Referencia  BFGS           MAE 1.707 +/- 0.010 | melhor epoch mediana   78 | gradientes completos  500
+  B - Larga       Mini-batch GD  MAE 1.715 +/- 0.015 | melhor epoch mediana  168 | gradientes completos  500
+  B - Larga       Adam           MAE 1.710 +/- 0.013 | melhor epoch mediana   54 | gradientes completos  500
+  B - Larga       BFGS           MAE 1.705 +/- 0.009 | melhor epoch mediana   94 | gradientes completos  500
+  C - Profunda    Mini-batch GD  MAE 1.714 +/- 0.016 | melhor epoch mediana  467 | gradientes completos  500
+  C - Profunda    Adam           MAE 1.701 +/- 0.019 | melhor epoch mediana   43 | gradientes completos  500
+  C - Profunda    BFGS           MAE 1.707 +/- 0.017 | melhor epoch mediana   56 | gradientes completos  500
+
+Melbourne - comparacao direta dos algoritmos (RMSE de teste, 30 runs emparelhadas)
+Arquitetura     Alg.  vitorias rank med.    mediana  epochs a 5%  seg. a 5%
+A - Referencia  GD        6/30      2.20      2.179           12       0.76
+A - Referencia  Adam     20/30      1.47      2.164            8       0.58
+A - Referencia  BFGS      4/30      2.33      2.180           23       0.07
+  Wilcoxon emparelhado:  GD vs Adam p = 0.004 -> Adam melhor |  GD vs BFGS p = 0.478 -> sem diferenca |  Adam vs BFGS p = 0.001 -> Adam melhor 
+B - Larga       GD        8/30      2.20      2.181           23       1.71
+B - Larga       Adam     13/30      1.93      2.182            8       0.67
+B - Larga       BFGS      9/30      1.87      2.178           29       0.96
+  Wilcoxon emparelhado:  GD vs Adam p = 0.159 -> sem diferenca |  GD vs BFGS p = 0.033 -> BFGS melhor |  Adam vs BFGS p = 0.586 -> sem diferenca 
+C - Profunda    GD        5/30      2.33      2.190          166      36.19
+C - Profunda    Adam     16/30      1.70      2.172           12       2.72
+C - Profunda    BFGS      9/30      1.97      2.178           32       1.44
+  Wilcoxon emparelhado:  GD vs Adam p = 0.004 -> Adam melhor |  GD vs BFGS p = 0.066 -> sem diferenca |  Adam vs BFGS p = 0.098 -> sem diferenca 

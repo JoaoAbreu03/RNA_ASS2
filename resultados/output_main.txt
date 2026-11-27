@@ -1,0 +1,990 @@
+Definicoes fixas dos algoritmos:
+  Mini-batch (GD e Adam): B = 32 | Adam: beta1 = 0.900, beta2 = 0.999, eps = 1e-08
+  BFGS: line search de backtracking (Armijo, c1 = 1e-04), passo inicial 1, divide por 2,
+        max. 20 tentativas | tolerancia do gradiente ||g|| < 1e-06 | max. iteracoes = Inf
+        (o limite efetivo e o orcamento em epoch-equivalentes) | H inicial = I, escalada
+        por s'y/y'y na 1a iteracao | atualizacao so se s'y > 1e-10*||s||*||y||
+        | se a line search falha com H != I, H volta a I e tenta-se com -g (so para se falhar tambem
+        com -g)
+
+
+ ===  ===  ===  ===  ===  ===  ===  ===  === 
+ ===  ===  ===  CONCRETE  ===  ===  ===
+ ===  ===  ===  ===  ===  ===  ===  ===  === 
+
+Ficheiro: Concrete_Data.csv | separador ',' | linhas ignoradas (nao sao dados): 0
+Colunas do CSV:
+  1. Cement (component 1)(kg in a m^3 mixture)
+  2. Blast Furnace Slag (component 2)(kg in a m^3 mixture)
+  3. Fly Ash (component 3)(kg in a m^3 mixture)
+  4. Water (component 4)(kg in a m^3 mixture)
+  5. Superplasticizer (component 5)(kg in a m^3 mixture)
+  6. Coarse Aggregate (component 6)(kg in a m^3 mixture)
+  7. Fine Aggregate (component 7)(kg in a m^3 mixture)
+  8. Age (day)
+  9. Concrete compressive strength(MPa, megapascals)
+Regressao estatica: 1030 observacoes | 8 inputs | alvo: Strength (MPa)
+
+Concrete - dados brutos
+Variavel       Unid.      n  NaN       min        Q1   mediana     media        Q3       max   desvio   skew
+Cement         kg/m3   1030    0    102.00    192.38    272.90    281.17    350.00    540.00   104.51   0.51
+Slag           kg/m3   1030    0      0.00      0.00     22.00     73.90    142.95    359.40    86.28   0.80
+FlyAsh         kg/m3   1030    0      0.00      0.00      0.00     54.19    118.27    200.10    64.00   0.54
+Water          kg/m3   1030    0    121.75    164.90    185.00    181.57    192.00    247.00    21.36   0.07
+Superplast     kg/m3   1030    0      0.00      0.00      6.35      6.20     10.16     32.20     5.97   0.91
+CoarseAgg      kg/m3   1030    0    801.00    932.00    968.00    972.92   1029.40   1145.00    77.75  -0.04
+FineAgg        kg/m3   1030    0    594.00    730.95    779.51    773.58    824.00    992.60    80.18  -0.25
+Age            days    1030    0      1.00      7.00     28.00     45.66     56.00    365.00    63.17   3.26
+Strength       MPa     1030    0      2.33     23.71     34.44     35.82     46.14     82.60    16.71   0.42
+
+Limpeza Concrete: 1030 linhas iniciais
+  com NaN: 0 | com valores negativos: 0 | repetidas (inputs+alvo): 25 -> removidas
+  linhas finais: 1005
+  linhas com os mesmos inputs e alvo diferente (replicas): 18
+  grupos (Cement Slag FlyAsh Water Superplast CoarseAgg FineAgg ): 428 | grupos com varias linhas: 182 (759 linhas, 76%)
+
+Concrete - depois da limpeza
+Variavel       Unid.      n  NaN       min        Q1   mediana     media        Q3       max   desvio   skew
+Cement         kg/m3   1005    0    102.00    190.68    265.00    278.63    349.00    540.00   104.35   0.56
+Slag           kg/m3   1005    0      0.00      0.00     20.00     72.04    142.50    359.40    86.17   0.85
+FlyAsh         kg/m3   1005    0      0.00      0.00      0.00     55.54    118.27    200.10    64.21   0.50
+Water          kg/m3   1005    0    121.75    166.61    185.70    182.07    192.94    247.00    21.34   0.03
+Superplast     kg/m3   1005    0      0.00      0.00      6.10      6.03     10.00     32.20     5.92   0.98
+CoarseAgg      kg/m3   1005    0    801.00    932.00    968.00    974.38   1031.00   1145.00    77.58  -0.07
+FineAgg        kg/m3   1005    0    594.00    724.30    780.00    772.69    822.20    992.60    80.34  -0.25
+Age            days    1005    0      1.00      7.00     28.00     45.86     56.00    365.00    63.73   3.25
+Strength       MPa     1005    0      2.33     23.52     33.80     35.25     44.87     82.60    16.28   0.40
+
+Concrete - correlacao de cada input com Strength (por |r|):
+  Cement         r = +0.488
+  Superplast     r = +0.344
+  Age            r = +0.337
+  Water          r = -0.270
+  FineAgg        r = -0.186
+  CoarseAgg      r = -0.145
+  Slag           r = +0.103
+  FlyAsh         r = -0.081
+
+Concrete - features novas (r com Strength):
+  logAge         r = +0.563
+  Water/Cement   r = -0.489
+Concrete - regressao linear na VALIDACAO (justificacao das features):
+  8 inputs originais               RMSE   10.531 MPa | R2  0.663
+  9 inputs com features novas      RMSE    6.868 MPa | R2  0.857
+Concrete - inputs finais (d = 9): Cement Slag FlyAsh Water Superplast CoarseAgg FineAgg logAge Water/Cement 
+
+Concrete - divisao aleatoria 70/15/15 (seed 42): treino 704 | validacao 151 | teste 150
+  grupos no teste: 124, dos quais 87 (70%) tambem aparecem no treino
+  linhas de teste cujo grupo esta no treino: 74%
+  (divisao por grupo, para comparacao: treino 701 | validacao 153 | teste 151)
+
+Concrete - arquiteturas (formula do enunciado entre parenteses):
+  A - Referencia  layers = [9 10 1]                     p =   111 (111)
+  B - Larga       layers = [9 100 1]                    p =  1101 (1101)
+  C - Profunda    layers = [9 10 10 10 10 10 10 10 10 10 10 1] p =  1101 (1101)
+Concrete - verificacao do gradiente (backprop vs diferencas finitas, h = 1e-6):
+  arq. A: erro relativo maximo 3.61e-06 | erro relativo da norma 1.21e-10 | erro absoluto maximo 1.45e-10
+  arq. B: erro relativo maximo 6.93e-06 | erro relativo da norma 2.55e-10 | erro absoluto maximo 2.12e-10
+  arq. C: erro relativo maximo 1.51e-06 | erro relativo da norma 2.84e-10 | erro absoluto maximo 1.46e-10
+
+######## Concrete - afinacao do learning rate - Mini-batch GD ########
+Tuning Concrete_A_gd (budget 1000)
+    gd   lr = 1.00e-03 : mediana val 0.1736 | falhadas 0 | 94.4 s
+    gd   lr = 3.16e-03 : mediana val 0.1635 | falhadas 0 | 93.9 s
+    gd   lr = 1.00e-02 : mediana val 0.1361 | falhadas 0 | 95.2 s
+    gd   lr = 3.16e-02 : mediana val 0.1250 | falhadas 0 | 94.7 s
+    gd   lr = 1.00e-01 : mediana val 0.1195 | falhadas 0 | 93.3 s
+    gd   lr = 3.16e-01 : mediana val 0.1173 | falhadas 0 | 93.3 s
+Grelha alargada Concrete_A_gd: lr = 1.00e+00
+    gd   lr = 1.00e+00 : mediana val 2.4332 | falhadas 5 | 0.1 s
+Tuning Concrete_B_gd (budget 1000)
+    gd   lr = 1.00e-03 : mediana val 0.1456 | falhadas 0 | 105.8 s
+    gd   lr = 3.16e-03 : mediana val 0.1305 | falhadas 0 | 105.3 s
+    gd   lr = 1.00e-02 : mediana val 0.1062 | falhadas 0 | 105.7 s
+    gd   lr = 3.16e-02 : mediana val 0.0945 | falhadas 0 | 106.2 s
+    gd   lr = 1.00e-01 : mediana val 0.1022 | falhadas 0 | 106.8 s
+    gd   lr = 3.16e-01 : mediana val 1.2360 | falhadas 4 | 20.9 s
+Tuning Concrete_C_gd (budget 1000)
+    gd   lr = 1.00e-03 : mediana val 0.1483 | falhadas 0 | 314.5 s
+    gd   lr = 3.16e-03 : mediana val 0.1182 | falhadas 0 | 315.0 s
+    gd   lr = 1.00e-02 : mediana val 0.1154 | falhadas 0 | 318.3 s
+    gd   lr = 3.16e-02 : mediana val 0.1144 | falhadas 0 | 318.5 s
+    gd   lr = 1.00e-01 : mediana val 0.1204 | falhadas 0 | 320.1 s
+    gd   lr = 3.16e-01 : mediana val 1.2995 | falhadas 4 | 64.6 s
+
+######## Concrete - afinacao do learning rate - Adam ########
+Tuning Concrete_A_adam (budget 1000)
+    adam lr = 1.00e-04 : mediana val 0.1569 | falhadas 0 | 99.9 s
+    adam lr = 3.16e-04 : mediana val 0.1453 | falhadas 0 | 99.0 s
+    adam lr = 1.00e-03 : mediana val 0.1250 | falhadas 0 | 98.7 s
+    adam lr = 3.16e-03 : mediana val 0.1151 | falhadas 0 | 98.4 s
+    adam lr = 1.00e-02 : mediana val 0.1212 | falhadas 0 | 99.1 s
+    adam lr = 3.16e-02 : mediana val 0.1271 | falhadas 0 | 99.4 s
+Tuning Concrete_B_adam (budget 1000)
+    adam lr = 1.00e-04 : mediana val 0.1246 | falhadas 0 | 113.4 s
+    adam lr = 3.16e-04 : mediana val 0.1001 | falhadas 0 | 114.2 s
+    adam lr = 1.00e-03 : mediana val 0.0948 | falhadas 0 | 114.6 s
+    adam lr = 3.16e-03 : mediana val 0.0967 | falhadas 0 | 114.8 s
+    adam lr = 1.00e-02 : mediana val 0.1070 | falhadas 0 | 115.3 s
+    adam lr = 3.16e-02 : mediana val 0.1089 | falhadas 0 | 114.3 s
+Tuning Concrete_C_adam (budget 1000)
+    adam lr = 1.00e-04 : mediana val 0.1308 | falhadas 0 | 323.2 s
+    adam lr = 3.16e-04 : mediana val 0.0995 | falhadas 0 | 325.6 s
+    adam lr = 1.00e-03 : mediana val 0.0936 | falhadas 0 | 325.3 s
+    adam lr = 3.16e-03 : mediana val 0.1025 | falhadas 0 | 329.5 s
+    adam lr = 1.00e-02 : mediana val 0.0903 | falhadas 0 | 330.6 s
+    adam lr = 3.16e-02 : mediana val 0.1999 | falhadas 0 | 329.2 s
+
+Concrete - afinacao do learning rate (orcamento 1000; mediana da melhor MSE de validacao, 5 repeticoes):
+  A gd   | 1e-03:0.1736  3e-03:0.1635  1e-02:0.1361  3e-02:0.1250  1e-01:0.1195  3e-01:0.1173* 1e+00:2.4332  | escolhido 3e-01 (0.1239 +/- 0.0115)  [5 runs divergiram]
+  A adam | 1e-04:0.1569  3e-04:0.1453  1e-03:0.1250  3e-03:0.1151* 1e-02:0.1212  3e-02:0.1271  | escolhido 3e-03 (0.1255 +/- 0.0156)
+  B gd   | 1e-03:0.1456  3e-03:0.1305  1e-02:0.1062  3e-02:0.0945* 1e-01:0.1022  3e-01:1.2360  | escolhido 3e-02 (0.0956 +/- 0.0068)  [4 runs divergiram]
+  B adam | 1e-04:0.1246  3e-04:0.1001  1e-03:0.0948* 3e-03:0.0967  1e-02:0.1070  3e-02:0.1089  | escolhido 1e-03 (0.0971 +/- 0.0034)
+  C gd   | 1e-03:0.1483  3e-03:0.1182  1e-02:0.1154  3e-02:0.1144* 1e-01:0.1204  3e-01:1.2995  | escolhido 3e-02 (0.1160 +/- 0.0216)  [4 runs divergiram]
+  C adam | 1e-04:0.1308  3e-04:0.0995  1e-03:0.0936  3e-03:0.1025  1e-02:0.0903* 3e-02:0.1999  | escolhido 1e-02 (0.0974 +/- 0.0127)
+
+Concrete - estabilidade da escolha (retirando uma repeticao de cada vez):
+  A gd   | escolha igual em 3/5 | alternativa: 1e-01  (distancia na grelha 1, perda de validacao +0.0022)
+  A adam | escolha igual em 4/5 | alternativa: 1e-02  (distancia na grelha 1, perda de validacao +0.0061)
+  B gd   | escolha igual em 5/5
+  B adam | escolha igual em 4/5 | alternativa: 3e-03  (distancia na grelha 1, perda de validacao +0.0020)
+  C gd   | escolha igual em 1/5 | alternativa: 1e-02 1e-01  (distancia na grelha 1, perda de validacao +0.0060)
+  C adam | escolha igual em 4/5 | alternativa: 1e-03  (distancia na grelha 2, perda de validacao +0.0033)
+  Total: escolha igual em 21/30 exclusoes (70%); quando mudou, no maximo 2 posicao(oes) na grelha e +0.0061 na perda de validacao
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+
+######## Concrete - Mini-batch GD ########
+=== Concrete | Mini-batch GD | A - Referencia (111 parametros, lr 3e-01, orcamento 1000) ===
+    run  1/30: RMSE teste 4.682 MPa | R2 0.917 | melhor epoch  991 |   18.5 s
+    run  2/30: RMSE teste 5.037 MPa | R2 0.903 | melhor epoch  447 |   18.6 s
+    run  3/30: RMSE teste 5.410 MPa | R2 0.889 | melhor epoch  909 |   18.5 s
+    run  4/30: RMSE teste 4.975 MPa | R2 0.906 | melhor epoch  731 |   18.5 s
+    run  5/30: RMSE teste 5.425 MPa | R2 0.888 | melhor epoch  968 |   19.0 s
+    run  6/30: RMSE teste 4.784 MPa | R2 0.913 | melhor epoch  500 |   18.5 s
+    run  7/30: RMSE teste 4.646 MPa | R2 0.918 | melhor epoch  232 |   18.6 s
+    run  8/30: RMSE teste 5.008 MPa | R2 0.905 | melhor epoch  294 |   18.6 s
+    run  9/30: RMSE teste 4.891 MPa | R2 0.909 | melhor epoch  338 |   18.4 s
+    run 10/30: RMSE teste 4.726 MPa | R2 0.915 | melhor epoch  667 |   18.5 s
+    run 11/30: RMSE teste 5.385 MPa | R2 0.890 | melhor epoch   77 |   18.6 s
+    run 12/30: RMSE teste 5.473 MPa | R2 0.886 | melhor epoch  958 |   18.4 s
+    run 13/30: RMSE teste 5.530 MPa | R2 0.884 | melhor epoch  731 |   19.0 s
+    run 14/30: RMSE teste 5.042 MPa | R2 0.903 | melhor epoch  551 |   18.7 s
+    run 15/30: RMSE teste 4.975 MPa | R2 0.906 | melhor epoch  485 |   18.5 s
+    run 16/30: RMSE teste 4.964 MPa | R2 0.906 | melhor epoch  143 |   18.4 s
+    run 17/30: RMSE teste 5.491 MPa | R2 0.885 | melhor epoch  820 |   18.5 s
+    run 18/30: RMSE teste 5.345 MPa | R2 0.891 | melhor epoch  766 |   18.5 s
+    run 19/30: RMSE teste 5.748 MPa | R2 0.874 | melhor epoch   53 |   18.4 s
+    run 20/30: RMSE teste 5.060 MPa | R2 0.903 | melhor epoch  982 |   19.3 s
+    run 21/30: RMSE teste 5.501 MPa | R2 0.885 | melhor epoch  455 |   18.8 s
+    run 22/30: RMSE teste 5.338 MPa | R2 0.892 | melhor epoch  215 |   18.9 s
+    run 23/30: RMSE teste 5.236 MPa | R2 0.896 | melhor epoch  620 |   18.8 s
+    run 24/30: RMSE teste 5.251 MPa | R2 0.895 | melhor epoch  485 |   18.8 s
+    run 25/30: RMSE teste 5.313 MPa | R2 0.893 | melhor epoch  603 |   18.8 s
+    run 26/30: RMSE teste 5.593 MPa | R2 0.881 | melhor epoch  901 |   18.8 s
+    run 27/30: RMSE teste 5.509 MPa | R2 0.884 | melhor epoch  205 |   19.1 s
+    run 28/30: RMSE teste 5.369 MPa | R2 0.890 | melhor epoch  812 |   18.9 s
+    run 29/30: RMSE teste 6.402 MPa | R2 0.844 | melhor epoch    3 |   19.4 s
+    run 30/30: RMSE teste 5.602 MPa | R2 0.881 | melhor epoch   40 |   19.1 s
+    -> RMSE teste: mediana 5.325 MPa (Q1 4.984, Q3 5.486) | media 5.257 +/- 0.370 | R2 medio 0.894 | tempo medio 18.7 s | divergiram 0
+=== Concrete | Mini-batch GD | B - Larga (1101 parametros, lr 3e-02, orcamento 1000) ===
+    run  1/30: RMSE teste 4.509 MPa | R2 0.923 | melhor epoch  531 |   21.5 s
+    run  2/30: RMSE teste 4.546 MPa | R2 0.921 | melhor epoch  504 |   21.9 s
+    run  3/30: RMSE teste 4.240 MPa | R2 0.932 | melhor epoch  910 |   21.5 s
+    run  4/30: RMSE teste 4.385 MPa | R2 0.927 | melhor epoch  640 |   21.4 s
+    run  5/30: RMSE teste 4.402 MPa | R2 0.926 | melhor epoch  922 |   21.4 s
+    run  6/30: RMSE teste 4.509 MPa | R2 0.923 | melhor epoch  436 |   21.4 s
+    run  7/30: RMSE teste 4.394 MPa | R2 0.927 | melhor epoch  392 |   21.5 s
+    run  8/30: RMSE teste 4.489 MPa | R2 0.923 | melhor epoch  831 |   21.4 s
+    run  9/30: RMSE teste 4.681 MPa | R2 0.917 | melhor epoch  562 |   21.7 s
+    run 10/30: RMSE teste 4.166 MPa | R2 0.934 | melhor epoch  817 |   21.5 s
+    run 11/30: RMSE teste 4.285 MPa | R2 0.930 | melhor epoch  296 |   21.8 s
+    run 12/30: RMSE teste 4.247 MPa | R2 0.931 | melhor epoch  541 |   21.5 s
+    run 13/30: RMSE teste 4.465 MPa | R2 0.924 | melhor epoch  418 |   22.0 s
+    run 14/30: RMSE teste 4.402 MPa | R2 0.926 | melhor epoch  277 |   21.5 s
+    run 15/30: RMSE teste 4.381 MPa | R2 0.927 | melhor epoch  685 |   21.5 s
+    run 16/30: RMSE teste 4.570 MPa | R2 0.920 | melhor epoch  343 |   21.8 s
+    run 17/30: RMSE teste 4.295 MPa | R2 0.930 | melhor epoch  910 |   21.5 s
+    run 18/30: RMSE teste 4.138 MPa | R2 0.935 | melhor epoch  628 |   21.5 s
+    run 19/30: RMSE teste 4.262 MPa | R2 0.931 | melhor epoch  586 |   21.8 s
+    run 20/30: RMSE teste 4.258 MPa | R2 0.931 | melhor epoch  986 |   21.5 s
+    run 21/30: RMSE teste 4.483 MPa | R2 0.924 | melhor epoch  860 |   21.5 s
+    run 22/30: RMSE teste 4.513 MPa | R2 0.922 | melhor epoch  542 |   21.6 s
+    run 23/30: RMSE teste 4.539 MPa | R2 0.922 | melhor epoch  546 |   21.5 s
+    run 24/30: RMSE teste 4.371 MPa | R2 0.927 | melhor epoch  898 |   21.4 s
+    run 25/30: RMSE teste 4.629 MPa | R2 0.918 | melhor epoch  790 |   21.5 s
+    run 26/30: RMSE teste 4.260 MPa | R2 0.931 | melhor epoch  368 |   21.5 s
+    run 27/30: RMSE teste 4.411 MPa | R2 0.926 | melhor epoch  391 |   21.9 s
+    run 28/30: RMSE teste 4.407 MPa | R2 0.926 | melhor epoch  561 |   21.6 s
+    run 29/30: RMSE teste 4.385 MPa | R2 0.927 | melhor epoch  733 |   21.4 s
+    run 30/30: RMSE teste 4.497 MPa | R2 0.923 | melhor epoch  541 |   21.9 s
+    -> RMSE teste: mediana 4.402 MPa (Q1 4.288, Q3 4.506) | media 4.404 +/- 0.134 | R2 medio 0.926 | tempo medio 21.6 s | divergiram 0
+=== Concrete | Mini-batch GD | C - Profunda (1101 parametros, lr 3e-02, orcamento 1000) ===
+    run  1/30: RMSE teste 5.224 MPa | R2 0.896 | melhor epoch  584 |   64.5 s
+    run  2/30: RMSE teste 5.665 MPa | R2 0.878 | melhor epoch  611 |   64.4 s
+    run  3/30: RMSE teste 5.167 MPa | R2 0.898 | melhor epoch  125 |   63.9 s
+    run  4/30: RMSE teste 4.926 MPa | R2 0.908 | melhor epoch  873 |   64.4 s
+    run  5/30: RMSE teste 4.746 MPa | R2 0.914 | melhor epoch  958 |   64.2 s
+    run  6/30: RMSE teste 4.646 MPa | R2 0.918 | melhor epoch  817 |   64.6 s
+    run  7/30: RMSE teste 5.162 MPa | R2 0.899 | melhor epoch  178 |   63.9 s
+    run  8/30: RMSE teste 4.908 MPa | R2 0.908 | melhor epoch  576 |   63.7 s
+    run  9/30: RMSE teste 4.781 MPa | R2 0.913 | melhor epoch  259 |   64.6 s
+    run 10/30: RMSE teste 4.958 MPa | R2 0.906 | melhor epoch  398 |   71.0 s
+    run 11/30: RMSE teste 4.548 MPa | R2 0.921 | melhor epoch  858 |   71.5 s
+    run 12/30: RMSE teste 5.668 MPa | R2 0.878 | melhor epoch  459 |   69.1 s
+    run 13/30: RMSE teste 5.137 MPa | R2 0.900 | melhor epoch 1000 |   69.1 s
+    run 14/30: RMSE teste 4.553 MPa | R2 0.921 | melhor epoch  846 |   68.9 s
+    run 15/30: RMSE teste 4.811 MPa | R2 0.912 | melhor epoch  488 |   69.6 s
+    run 16/30: RMSE teste 5.253 MPa | R2 0.895 | melhor epoch  662 |   71.5 s
+    run 17/30: RMSE teste 5.261 MPa | R2 0.895 | melhor epoch  960 |   69.3 s
+    run 18/30: RMSE teste 5.370 MPa | R2 0.890 | melhor epoch  299 |   69.4 s
+    run 19/30: RMSE teste 4.819 MPa | R2 0.912 | melhor epoch  925 |   69.1 s
+    run 20/30: RMSE teste 4.740 MPa | R2 0.914 | melhor epoch  316 |   69.1 s
+    run 21/30: RMSE teste 5.493 MPa | R2 0.885 | melhor epoch  198 |   68.8 s
+    run 22/30: RMSE teste 5.881 MPa | R2 0.868 | melhor epoch  317 |   69.1 s
+    run 23/30: RMSE teste 5.190 MPa | R2 0.897 | melhor epoch  550 |   69.1 s
+    run 24/30: RMSE teste 5.195 MPa | R2 0.897 | melhor epoch  975 |   71.9 s
+    run 25/30: RMSE teste 5.767 MPa | R2 0.873 | melhor epoch  316 |  122.5 s
+    run 26/30: RMSE teste 5.149 MPa | R2 0.899 | melhor epoch  346 |  125.2 s
+    run 27/30: RMSE teste 5.150 MPa | R2 0.899 | melhor epoch  837 |  133.9 s
+    run 28/30: RMSE teste 5.023 MPa | R2 0.904 | melhor epoch  837 |  128.9 s
+    run 29/30: RMSE teste 5.103 MPa | R2 0.901 | melhor epoch  944 |  129.8 s
+    run 30/30: RMSE teste 5.958 MPa | R2 0.865 | melhor epoch   71 |  130.9 s
+    -> RMSE teste: mediana 5.150 MPa (Q1 4.841, Q3 5.259) | media 5.142 +/- 0.377 | R2 medio 0.899 | tempo medio 79.9 s | divergiram 0
+
+######## Concrete - Adam ########
+=== Concrete | Adam | A - Referencia (111 parametros, lr 3e-03, orcamento 1000) ===
+    run  1/30: RMSE teste 5.223 MPa | R2 0.896 | melhor epoch  503 |   55.5 s
+    run  2/30: RMSE teste 4.780 MPa | R2 0.913 | melhor epoch  965 |   55.0 s
+    run  3/30: RMSE teste 5.244 MPa | R2 0.895 | melhor epoch  225 |   60.8 s
+    run  4/30: RMSE teste 5.360 MPa | R2 0.891 | melhor epoch   81 |   57.6 s
+    run  5/30: RMSE teste 4.803 MPa | R2 0.912 | melhor epoch  497 |   56.7 s
+    run  6/30: RMSE teste 5.331 MPa | R2 0.892 | melhor epoch  327 |   41.0 s
+    run  7/30: RMSE teste 5.218 MPa | R2 0.896 | melhor epoch  976 |   22.2 s
+    run  8/30: RMSE teste 5.351 MPa | R2 0.891 | melhor epoch  142 |   23.4 s
+    run  9/30: RMSE teste 4.871 MPa | R2 0.910 | melhor epoch  991 |   26.1 s
+    run 10/30: RMSE teste 5.660 MPa | R2 0.878 | melhor epoch  175 |   52.9 s
+    run 11/30: RMSE teste 4.870 MPa | R2 0.910 | melhor epoch  400 |   54.9 s
+    run 12/30: RMSE teste 4.982 MPa | R2 0.906 | melhor epoch  851 |   52.9 s
+    run 13/30: RMSE teste 4.790 MPa | R2 0.913 | melhor epoch  449 |   51.9 s
+    run 14/30: RMSE teste 5.080 MPa | R2 0.902 | melhor epoch  970 |   47.2 s
+    run 15/30: RMSE teste 5.079 MPa | R2 0.902 | melhor epoch  464 |   39.7 s
+    run 16/30: RMSE teste 4.595 MPa | R2 0.920 | melhor epoch  548 |   23.0 s
+    run 17/30: RMSE teste 5.688 MPa | R2 0.877 | melhor epoch  986 |   22.8 s
+    run 18/30: RMSE teste 5.262 MPa | R2 0.895 | melhor epoch  253 |   22.6 s
+    run 19/30: RMSE teste 5.088 MPa | R2 0.901 | melhor epoch  986 |   22.3 s
+    run 20/30: RMSE teste 4.851 MPa | R2 0.910 | melhor epoch  919 |   22.6 s
+    run 21/30: RMSE teste 5.206 MPa | R2 0.897 | melhor epoch  497 |   38.1 s
+    run 22/30: RMSE teste 4.810 MPa | R2 0.912 | melhor epoch  559 |   43.2 s
+    run 23/30: RMSE teste 5.396 MPa | R2 0.889 | melhor epoch  945 |   47.5 s
+    run 24/30: RMSE teste 4.973 MPa | R2 0.906 | melhor epoch  994 |   52.7 s
+    run 25/30: RMSE teste 5.121 MPa | R2 0.900 | melhor epoch   88 |   54.3 s
+    run 26/30: RMSE teste 5.269 MPa | R2 0.894 | melhor epoch  515 |   54.0 s
+    run 27/30: RMSE teste 4.966 MPa | R2 0.906 | melhor epoch  221 |   51.2 s
+    run 28/30: RMSE teste 5.435 MPa | R2 0.888 | melhor epoch  127 |   53.7 s
+    run 29/30: RMSE teste 4.761 MPa | R2 0.914 | melhor epoch  998 |   50.9 s
+    run 30/30: RMSE teste 4.914 MPa | R2 0.908 | melhor epoch  521 |   52.2 s
+    -> RMSE teste: mediana 5.084 MPa (Q1 4.870, Q3 5.267) | media 5.099 +/- 0.272 | R2 medio 0.901 | tempo medio 43.6 s | divergiram 0
+=== Concrete | Adam | B - Larga (1101 parametros, lr 1e-03, orcamento 1000) ===
+    run  1/30: RMSE teste 4.325 MPa | R2 0.929 | melhor epoch  433 |   60.1 s
+    run  2/30: RMSE teste 4.091 MPa | R2 0.936 | melhor epoch  697 |   58.3 s
+    run  3/30: RMSE teste 4.299 MPa | R2 0.930 | melhor epoch  444 |   58.2 s
+    run  4/30: RMSE teste 4.109 MPa | R2 0.936 | melhor epoch  745 |   58.5 s
+    run  5/30: RMSE teste 4.320 MPa | R2 0.929 | melhor epoch  360 |   59.3 s
+    run  6/30: RMSE teste 4.335 MPa | R2 0.928 | melhor epoch  429 |   58.3 s
+    run  7/30: RMSE teste 4.290 MPa | R2 0.930 | melhor epoch  600 |   58.1 s
+    run  8/30: RMSE teste 4.187 MPa | R2 0.933 | melhor epoch  484 |   57.2 s
+    run  9/30: RMSE teste 4.104 MPa | R2 0.936 | melhor epoch  617 |   54.5 s
+    run 10/30: RMSE teste 4.223 MPa | R2 0.932 | melhor epoch  357 |   60.7 s
+    run 11/30: RMSE teste 4.276 MPa | R2 0.930 | melhor epoch  289 |   61.0 s
+    run 12/30: RMSE teste 4.331 MPa | R2 0.929 | melhor epoch  327 |   63.5 s
+    run 13/30: RMSE teste 4.415 MPa | R2 0.926 | melhor epoch  319 |   62.6 s
+    run 14/30: RMSE teste 4.245 MPa | R2 0.931 | melhor epoch  737 |   64.2 s
+    run 15/30: RMSE teste 4.194 MPa | R2 0.933 | melhor epoch  319 |   65.8 s
+    run 16/30: RMSE teste 4.236 MPa | R2 0.932 | melhor epoch  439 |   60.5 s
+    run 17/30: RMSE teste 3.976 MPa | R2 0.940 | melhor epoch  755 |   62.3 s
+    run 18/30: RMSE teste 4.210 MPa | R2 0.933 | melhor epoch  442 |   61.4 s
+    run 19/30: RMSE teste 4.377 MPa | R2 0.927 | melhor epoch  443 |   60.1 s
+    run 20/30: RMSE teste 4.600 MPa | R2 0.919 | melhor epoch  465 |   60.4 s
+    run 21/30: RMSE teste 4.346 MPa | R2 0.928 | melhor epoch  273 |   62.3 s
+    run 22/30: RMSE teste 4.443 MPa | R2 0.925 | melhor epoch  907 |   59.3 s
+    run 23/30: RMSE teste 4.328 MPa | R2 0.929 | melhor epoch  537 |   60.1 s
+    run 24/30: RMSE teste 4.275 MPa | R2 0.930 | melhor epoch  637 |   61.0 s
+    run 25/30: RMSE teste 4.442 MPa | R2 0.925 | melhor epoch  443 |   61.9 s
+    run 26/30: RMSE teste 4.373 MPa | R2 0.927 | melhor epoch  272 |   60.4 s
+    run 27/30: RMSE teste 4.301 MPa | R2 0.930 | melhor epoch  569 |   60.2 s
+    run 28/30: RMSE teste 4.171 MPa | R2 0.934 | melhor epoch  325 |   60.3 s
+    run 29/30: RMSE teste 4.244 MPa | R2 0.931 | melhor epoch  494 |   61.0 s
+    run 30/30: RMSE teste 4.381 MPa | R2 0.927 | melhor epoch  404 |   62.6 s
+    -> RMSE teste: mediana 4.294 MPa (Q1 4.213, Q3 4.343) | media 4.282 +/- 0.124 | R2 medio 0.930 | tempo medio 60.5 s | divergiram 0
+=== Concrete | Adam | C - Profunda (1101 parametros, lr 1e-02, orcamento 1000) ===
+    run  1/30: RMSE teste 5.781 MPa | R2 0.873 | melhor epoch  205 |  133.7 s
+    run  2/30: RMSE teste 5.968 MPa | R2 0.864 | melhor epoch  660 |  109.2 s
+    run  3/30: RMSE teste 5.227 MPa | R2 0.896 | melhor epoch   89 |  139.2 s
+    run  4/30: RMSE teste 5.126 MPa | R2 0.900 | melhor epoch  249 |  144.9 s
+    run  5/30: RMSE teste 5.788 MPa | R2 0.872 | melhor epoch  789 |  135.0 s
+    run  6/30: RMSE teste 5.813 MPa | R2 0.871 | melhor epoch  884 |  137.1 s
+    run  7/30: RMSE teste 5.275 MPa | R2 0.894 | melhor epoch   35 |  135.9 s
+    run  8/30: RMSE teste 5.713 MPa | R2 0.876 | melhor epoch   54 |  139.3 s
+    run  9/30: RMSE teste 5.514 MPa | R2 0.884 | melhor epoch   50 |  132.6 s
+    run 10/30: RMSE teste 5.833 MPa | R2 0.870 | melhor epoch  108 |  112.2 s
+    run 11/30: RMSE teste 5.483 MPa | R2 0.886 | melhor epoch  115 |  137.7 s
+    run 12/30: RMSE teste 6.024 MPa | R2 0.862 | melhor epoch   82 |  139.2 s
+    run 13/30: RMSE teste 4.945 MPa | R2 0.907 | melhor epoch  129 |  139.6 s
+    run 14/30: RMSE teste 5.853 MPa | R2 0.870 | melhor epoch  158 |  137.8 s
+    run 15/30: RMSE teste 5.961 MPa | R2 0.865 | melhor epoch 1000 |  138.9 s
+    run 16/30: RMSE teste 6.047 MPa | R2 0.861 | melhor epoch  213 |  120.0 s
+    run 17/30: RMSE teste 5.868 MPa | R2 0.869 | melhor epoch  382 |   72.2 s
+    run 18/30: RMSE teste 6.680 MPa | R2 0.830 | melhor epoch  290 |   73.1 s
+    run 19/30: RMSE teste 5.718 MPa | R2 0.876 | melhor epoch  249 |   72.8 s
+    run 20/30: RMSE teste 5.764 MPa | R2 0.874 | melhor epoch  280 |   75.6 s
+    run 21/30: RMSE teste 5.987 MPa | R2 0.864 | melhor epoch  960 |   71.9 s
+    run 22/30: RMSE teste 5.490 MPa | R2 0.885 | melhor epoch  147 |   71.7 s
+    run 23/30: RMSE teste 6.392 MPa | R2 0.844 | melhor epoch  375 |   71.5 s
+    run 24/30: RMSE teste 5.777 MPa | R2 0.873 | melhor epoch  684 |   72.2 s
+    run 25/30: RMSE teste 6.186 MPa | R2 0.854 | melhor epoch  161 |   72.4 s
+    run 26/30: RMSE teste 6.001 MPa | R2 0.863 | melhor epoch  194 |   71.2 s
+    run 27/30: RMSE teste 6.083 MPa | R2 0.859 | melhor epoch  325 |   72.9 s
+    run 28/30: RMSE teste 5.760 MPa | R2 0.874 | melhor epoch   52 |   73.7 s
+    run 29/30: RMSE teste 5.238 MPa | R2 0.896 | melhor epoch  209 |   67.2 s
+    run 30/30: RMSE teste 5.820 MPa | R2 0.871 | melhor epoch   63 |   65.8 s
+    -> RMSE teste: mediana 5.801 MPa (Q1 5.564, Q3 5.982) | media 5.771 +/- 0.370 | R2 medio 0.873 | tempo medio 104.6 s | divergiram 0
+
+######## Concrete - BFGS ########
+=== Concrete | BFGS | A - Referencia (111 parametros, line search, orcamento 1000) ===
+    run  1/30: RMSE teste 4.701 MPa | R2 0.916 | melhor epoch  339 |    2.1 s
+    run  2/30: RMSE teste 4.742 MPa | R2 0.914 | melhor epoch  241 |    2.1 s
+    run  3/30: RMSE teste 5.501 MPa | R2 0.885 | melhor epoch   53 |    2.1 s
+    run  4/30: RMSE teste 4.892 MPa | R2 0.909 | melhor epoch  722 |    2.1 s
+    run  5/30: RMSE teste 5.194 MPa | R2 0.897 | melhor epoch  175 |    2.1 s
+    run  6/30: RMSE teste 5.279 MPa | R2 0.894 | melhor epoch  511 |    2.1 s
+    run  7/30: RMSE teste 4.964 MPa | R2 0.906 | melhor epoch  241 |    2.1 s
+    run  8/30: RMSE teste 5.031 MPa | R2 0.904 | melhor epoch  264 |    2.1 s
+    run  9/30: RMSE teste 5.294 MPa | R2 0.893 | melhor epoch  154 |    2.1 s
+    run 10/30: RMSE teste 5.148 MPa | R2 0.899 | melhor epoch  121 |    2.1 s
+    run 11/30: RMSE teste 5.320 MPa | R2 0.892 | melhor epoch   64 |    2.1 s
+    run 12/30: RMSE teste 5.565 MPa | R2 0.882 | melhor epoch  109 |    1.9 s
+    run 13/30: RMSE teste 4.444 MPa | R2 0.925 | melhor epoch  414 |    2.3 s
+    run 14/30: RMSE teste 4.974 MPa | R2 0.906 | melhor epoch  642 |    2.2 s
+    run 15/30: RMSE teste 4.927 MPa | R2 0.908 | melhor epoch  873 |    2.2 s
+    run 16/30: RMSE teste 4.904 MPa | R2 0.908 | melhor epoch  225 |    2.1 s
+    run 17/30: RMSE teste 5.271 MPa | R2 0.894 | melhor epoch  103 |    2.1 s
+    run 18/30: RMSE teste 5.429 MPa | R2 0.888 | melhor epoch  206 |    2.1 s
+    run 19/30: RMSE teste 6.160 MPa | R2 0.856 | melhor epoch   18 |    1.9 s
+    run 20/30: RMSE teste 5.319 MPa | R2 0.892 | melhor epoch  136 |    2.1 s
+    run 21/30: RMSE teste 5.320 MPa | R2 0.892 | melhor epoch  666 |    2.1 s
+    run 22/30: RMSE teste 5.402 MPa | R2 0.889 | melhor epoch  798 |    2.1 s
+    run 23/30: RMSE teste 5.368 MPa | R2 0.890 | melhor epoch   80 |    2.1 s
+    run 24/30: RMSE teste 5.475 MPa | R2 0.886 | melhor epoch  685 |    2.1 s
+    run 25/30: RMSE teste 4.689 MPa | R2 0.916 | melhor epoch  278 |    2.1 s
+    run 26/30: RMSE teste 5.079 MPa | R2 0.902 | melhor epoch  118 |    2.1 s
+    run 27/30: RMSE teste 4.961 MPa | R2 0.906 | melhor epoch  694 |    2.1 s
+    run 28/30: RMSE teste 5.817 MPa | R2 0.871 | melhor epoch  384 |    2.1 s
+    run 29/30: RMSE teste 4.793 MPa | R2 0.913 | melhor epoch  147 |    2.2 s
+    run 30/30: RMSE teste 5.104 MPa | R2 0.901 | melhor epoch  201 |    2.2 s
+    -> RMSE teste: mediana 5.171 MPa (Q1 4.935, Q3 5.356) | media 5.169 +/- 0.357 | R2 medio 0.898 | tempo medio 2.1 s | divergiram 0
+=== Concrete | BFGS | B - Larga (1101 parametros, line search, orcamento 1000) ===
+    run  1/30: RMSE teste 4.509 MPa | R2 0.923 | melhor epoch  129 |   39.5 s
+    run  2/30: RMSE teste 4.525 MPa | R2 0.922 | melhor epoch  115 |   44.6 s
+    run  3/30: RMSE teste 4.420 MPa | R2 0.926 | melhor epoch  144 |   57.2 s
+    run  4/30: RMSE teste 4.547 MPa | R2 0.921 | melhor epoch   95 |   41.4 s
+    run  5/30: RMSE teste 4.083 MPa | R2 0.937 | melhor epoch  143 |   39.5 s
+    run  6/30: RMSE teste 4.655 MPa | R2 0.918 | melhor epoch  103 |   39.5 s
+    run  7/30: RMSE teste 4.606 MPa | R2 0.919 | melhor epoch  131 |   39.9 s
+    run  8/30: RMSE teste 4.503 MPa | R2 0.923 | melhor epoch  106 |   39.6 s
+    run  9/30: RMSE teste 4.653 MPa | R2 0.918 | melhor epoch  135 |   39.7 s
+    run 10/30: RMSE teste 4.587 MPa | R2 0.920 | melhor epoch   91 |   40.3 s
+    run 11/30: RMSE teste 4.312 MPa | R2 0.929 | melhor epoch  119 |   39.7 s
+    run 12/30: RMSE teste 4.569 MPa | R2 0.921 | melhor epoch   97 |   40.0 s
+    run 13/30: RMSE teste 4.619 MPa | R2 0.919 | melhor epoch  106 |   40.1 s
+    run 14/30: RMSE teste 4.478 MPa | R2 0.924 | melhor epoch   94 |   39.7 s
+    run 15/30: RMSE teste 4.342 MPa | R2 0.928 | melhor epoch  121 |   39.6 s
+    run 16/30: RMSE teste 4.358 MPa | R2 0.928 | melhor epoch   97 |   39.7 s
+    run 17/30: RMSE teste 4.368 MPa | R2 0.927 | melhor epoch  144 |   39.6 s
+    run 18/30: RMSE teste 4.311 MPa | R2 0.929 | melhor epoch  126 |   40.2 s
+    run 19/30: RMSE teste 4.599 MPa | R2 0.919 | melhor epoch  119 |   39.6 s
+    run 20/30: RMSE teste 4.496 MPa | R2 0.923 | melhor epoch  182 |   39.5 s
+    run 21/30: RMSE teste 4.781 MPa | R2 0.913 | melhor epoch  114 |   40.3 s
+    run 22/30: RMSE teste 4.656 MPa | R2 0.917 | melhor epoch  115 |   39.6 s
+    run 23/30: RMSE teste 4.923 MPa | R2 0.908 | melhor epoch   57 |   39.6 s
+    run 24/30: RMSE teste 4.581 MPa | R2 0.920 | melhor epoch  112 |   39.7 s
+    run 25/30: RMSE teste 4.902 MPa | R2 0.909 | melhor epoch  113 |   44.6 s
+    run 26/30: RMSE teste 4.269 MPa | R2 0.931 | melhor epoch   82 |   39.6 s
+    run 27/30: RMSE teste 4.504 MPa | R2 0.923 | melhor epoch  111 |   39.3 s
+    run 28/30: RMSE teste 4.365 MPa | R2 0.927 | melhor epoch  113 |   39.4 s
+    run 29/30: RMSE teste 4.410 MPa | R2 0.926 | melhor epoch  162 |   39.4 s
+    run 30/30: RMSE teste 4.569 MPa | R2 0.921 | melhor epoch  151 |   39.3 s
+    -> RMSE teste: mediana 4.517 MPa (Q1 4.378, Q3 4.604) | media 4.517 +/- 0.180 | R2 medio 0.922 | tempo medio 40.7 s | divergiram 0
+=== Concrete | BFGS | C - Profunda (1101 parametros, line search, orcamento 1000) ===
+    run  1/30: RMSE teste 5.241 MPa | R2 0.895 | melhor epoch  103 |   42.6 s
+    run  2/30: RMSE teste 5.570 MPa | R2 0.882 | melhor epoch   81 |   42.1 s
+    run  3/30: RMSE teste 4.932 MPa | R2 0.907 | melhor epoch  105 |   42.6 s
+    run  4/30: RMSE teste 5.409 MPa | R2 0.889 | melhor epoch   53 |   42.2 s
+    run  5/30: RMSE teste 4.755 MPa | R2 0.914 | melhor epoch  269 |   42.2 s
+    run  6/30: RMSE teste 4.400 MPa | R2 0.926 | melhor epoch  105 |   42.2 s
+    run  7/30: RMSE teste 4.689 MPa | R2 0.916 | melhor epoch  196 |   42.5 s
+    run  8/30: RMSE teste 6.306 MPa | R2 0.849 | melhor epoch  229 |   42.2 s
+    run  9/30: RMSE teste 4.910 MPa | R2 0.908 | melhor epoch  122 |   43.6 s
+    run 10/30: RMSE teste 4.940 MPa | R2 0.907 | melhor epoch   81 |   46.9 s
+    run 11/30: RMSE teste 4.283 MPa | R2 0.930 | melhor epoch  132 |   46.9 s
+    run 12/30: RMSE teste 5.307 MPa | R2 0.893 | melhor epoch  103 |   42.3 s
+    run 13/30: RMSE teste 5.153 MPa | R2 0.899 | melhor epoch   58 |   42.7 s
+    run 14/30: RMSE teste 5.104 MPa | R2 0.901 | melhor epoch  120 |   42.2 s
+    run 15/30: RMSE teste 4.089 MPa | R2 0.936 | melhor epoch  211 |   42.2 s
+    run 16/30: RMSE teste 5.129 MPa | R2 0.900 | melhor epoch  160 |   42.0 s
+    run 17/30: RMSE teste 5.676 MPa | R2 0.877 | melhor epoch  132 |   42.9 s
+    run 18/30: RMSE teste 5.147 MPa | R2 0.899 | melhor epoch   90 |   42.6 s
+    run 19/30: RMSE teste 6.358 MPa | R2 0.846 | melhor epoch   38 |   42.3 s
+    run 20/30: RMSE teste 4.706 MPa | R2 0.916 | melhor epoch  257 |   42.2 s
+    run 21/30: RMSE teste 5.016 MPa | R2 0.904 | melhor epoch  127 |   41.2 s
+    run 22/30: RMSE teste 5.021 MPa | R2 0.904 | melhor epoch  111 |   42.6 s
+    run 23/30: RMSE teste 5.389 MPa | R2 0.889 | melhor epoch  104 |   42.7 s
+    run 24/30: RMSE teste 4.493 MPa | R2 0.923 | melhor epoch  190 |   42.6 s
+    run 25/30: RMSE teste 6.400 MPa | R2 0.844 | melhor epoch  130 |   42.4 s
+    run 26/30: RMSE teste 6.048 MPa | R2 0.861 | melhor epoch   97 |   40.1 s
+    run 27/30: RMSE teste 5.114 MPa | R2 0.900 | melhor epoch   77 |   41.6 s
+    run 28/30: RMSE teste 4.752 MPa | R2 0.914 | melhor epoch  179 |   42.5 s
+    run 29/30: RMSE teste 4.291 MPa | R2 0.930 | melhor epoch  220 |   42.5 s
+    run 30/30: RMSE teste 6.207 MPa | R2 0.853 | melhor epoch   48 |   42.1 s
+    -> RMSE teste: mediana 5.109 MPa (Q1 4.753, Q3 5.404) | media 5.161 +/- 0.627 | R2 medio 0.897 | tempo medio 42.6 s | divergiram 0
+
+Concrete - modelos de referencia no teste:
+  regressao linear  RMSE 6.473 MPa | MAE 5.087 | R2 0.840
+
+Concrete - teste (30 runs), unidades originais
+Arquitetura     Alg.         RMSE (MPa)              R2  mediana   melhor     pior  tempo(s)   falhas
+A - Referencia  GD       5.257 +/- 0.370  0.894 +/- 0.015    5.325    4.646    6.402     18.71        0
+A - Referencia  Adam     5.099 +/- 0.272  0.901 +/- 0.011    5.084    4.595    5.688     43.64        0
+A - Referencia  BFGS     5.169 +/- 0.357  0.898 +/- 0.014    5.171    4.444    6.160      2.12        0
+B - Larga       GD       4.404 +/- 0.134  0.926 +/- 0.004    4.402    4.138    4.681     21.57        0
+B - Larga       Adam     4.282 +/- 0.124  0.930 +/- 0.004    4.294    3.976    4.600     60.47        0
+B - Larga       BFGS     4.517 +/- 0.180  0.922 +/- 0.006    4.517    4.083    4.923     40.65        0
+C - Profunda    GD       5.142 +/- 0.377  0.899 +/- 0.015    5.150    4.548    5.958     79.85        0
+C - Profunda    Adam     5.771 +/- 0.370  0.873 +/- 0.016    5.801    4.945    6.680    104.55        0
+C - Profunda    BFGS     5.161 +/- 0.627  0.897 +/- 0.025    5.109    4.089    6.400     42.60        0
+  A - Referencia  Mini-batch GD  MAE 3.983 +/- 0.293 | melhor epoch mediana  526 | gradientes completos 1000
+  A - Referencia  Adam           MAE 3.845 +/- 0.213 | melhor epoch mediana  509 | gradientes completos 1000
+  A - Referencia  BFGS           MAE 3.887 +/- 0.276 | melhor epoch mediana  233 | gradientes completos 1000
+  B - Larga       Mini-batch GD  MAE 3.290 +/- 0.131 | melhor epoch mediana  562 | gradientes completos 1000
+  B - Larga       Adam           MAE 3.171 +/- 0.135 | melhor epoch mediana  443 | gradientes completos 1000
+  B - Larga       BFGS           MAE 3.356 +/- 0.137 | melhor epoch mediana  114 | gradientes completos 1000
+  C - Profunda    Mini-batch GD  MAE 3.656 +/- 0.294 | melhor epoch mediana  580 | gradientes completos 1000
+  C - Profunda    Adam           MAE 4.084 +/- 0.271 | melhor epoch mediana  207 | gradientes completos 1000
+  C - Profunda    BFGS           MAE 3.672 +/- 0.436 | melhor epoch mediana  116 | gradientes completos 1000
+
+Concrete - comparacao direta dos algoritmos (RMSE de teste, 30 runs emparelhadas)
+Arquitetura     Alg.  vitorias rank med.    mediana  epochs a 5%  seg. a 5%
+A - Referencia  GD        7/30      2.13      5.325          208       3.89
+A - Referencia  Adam     14/30      1.87      5.084          225      12.40
+A - Referencia  BFGS      9/30      2.00      5.171          171       0.37
+  Wilcoxon emparelhado:  GD vs Adam p = 0.106 -> sem diferenca |  GD vs BFGS p = 0.658 -> sem diferenca |  Adam vs BFGS p = 0.465 -> sem diferenca 
+B - Larga       GD        7/30      1.97      4.402          372       7.93
+B - Larga       Adam     22/30      1.33      4.294          299      17.82
+B - Larga       BFGS      1/30      2.70      4.517           96       3.68
+  Wilcoxon emparelhado:  GD vs Adam p = 0.001 -> Adam melhor |  GD vs BFGS p = 0.001 -> GD melhor |  Adam vs BFGS p = 0.000 -> Adam melhor 
+C - Profunda    GD       11/30      1.67      5.150          332      27.84
+C - Profunda    Adam      2/30      2.67      5.801          128      15.02
+C - Profunda    BFGS     17/30      1.67      5.109          100       4.08
+  Wilcoxon emparelhado:  GD vs Adam p = 0.000 -> GD melhor |  GD vs BFGS p = 0.644 -> sem diferenca |  Adam vs BFGS p = 0.000 -> BFGS melhor 
+
+
+ ===  ===  ===  ===  ===  ===  ===  ===  === 
+ ===  ===  ===  MELBOURNE  ===  ===  ===
+ ===  ===  ===  ===  ===  ===  ===  ===  === 
+
+Ficheiro: daily-minimum-temperatures-in-me.csv | separador ',' | linhas ignoradas (nao sao dados): 1
+Colunas do CSV:
+  1. Date
+  2. Daily minimum temperatures in Melbourne, Australia, 1981-1990
+Serie temporal: 3650 valores de 1981-01-01 a 1990-12-31 | alvo: Tmin (degC) no instante t+1
+
+Melbourne - dados brutos
+Variavel       Unid.      n  NaN       min        Q1   mediana     media        Q3       max   desvio   skew
+Tmin           degC    3650    0     -0.80      8.30     11.00     11.18     14.00     26.30     4.07   0.17
+
+Limpeza Melbourne: 3650 valores lidos (1981-01-01 a 1990-12-31)
+  valores com '?' corrigidos: 3
+     1982-07-20  -> -0.2 degC
+     1982-07-21  -> -0.8 degC
+     1984-07-14  -> -0.1 degC
+  datas repetidas: 0 | valores NaN: 0 | datas em falta: 2
+     1984-12-31 preenchido por interpolacao -> 14.85 degC
+     1988-12-31 preenchido por interpolacao -> 14.20 degC
+  saltos bruscos (|dy| > 4.0*desvio = 10.92 degC): 2 (assinalados, nao alterados)
+  valores fora de [-10, 45]: 0
+  serie final: 3652 instantes consecutivos
+
+Melbourne - depois da limpeza
+Variavel       Unid.      n  NaN       min        Q1   mediana     media        Q3       max   desvio   skew
+Tmin           degC    3652    0     -0.80      8.30     11.00     11.18     14.00     26.30     4.07   0.17
+
+Melbourne - ACF e PACF (banda de significancia +/- 0.032):
+  lag   ACF     PACF
+    1   0.775   0.775 *
+    2   0.630   0.076 *
+    3   0.585   0.189 *
+    4   0.578   0.152 *
+    5   0.577   0.129 *
+    6   0.576   0.110 *
+    7   0.574   0.101 *
+    8   0.567   0.072 *
+    9   0.561   0.071 *
+   10   0.547   0.037 *
+   11   0.539   0.049 *
+   12   0.541   0.061 *
+   13   0.542   0.047 *
+   14   0.536   0.032 
+  ACF no lag 183 (meio ano): -0.480 | no lag 365 (um ano): 0.480
+
+Melbourne - por ano:
+  1981: media 11.52 | min 2.1 | max 25.0 degC
+  1982: media 10.78 | min -0.8 | max 26.3 degC
+  1983: media 11.19 | min 0.0 | max 22.5 degC
+  1984: media 10.60 | min -0.1 | max 24.3 degC
+  1985: media 11.14 | min 0.3 | max 22.4 degC
+  1986: media 10.80 | min 0.8 | max 21.4 degC
+  1987: media 10.85 | min 1.5 | max 24.1 degC
+  1988: media 11.98 | min 2.8 | max 23.9 degC
+  1989: media 11.26 | min 0.5 | max 22.0 degC
+  1990: media 11.67 | min 2.1 | max 22.1 degC
+Saltos bruscos assinalados:
+  1984-11-27: 24.3 -> 11.6 degC
+  1985-11-15: 21.0 -> 10.0 degC
+
+Melbourne - AR linear na validacao (RMSE em degC), persistencia = 2.600
+    p   sem calend.  com calend.
+    1      2.480        2.324
+    2      2.468        2.329
+    3      2.425        2.321
+    4      2.417        2.322
+    5      2.385        2.316
+    6      2.373        2.314
+    7      2.368        2.313
+    8      2.368        2.314
+    9      2.361        2.312
+   10      2.357        2.314
+   14      2.345        2.313
+   21      2.341        2.312
+   30      2.346        2.314
+  melhor RMSE: 2.309 (p = 26) -> escolhido p = 5 (a 0.5% do melhor)
+Melbourne - inputs finais (d = 7): Tmin(t) Tmin(t-1) Tmin(t-2) Tmin(t-3) Tmin(t-4) sin_doy cos_doy 
+
+Melbourne - divisao cronologica 70/15/15 (3622 amostras):
+  treino     2535 alvos: 1981-01-31 a 1988-01-09
+  validacao   543 alvos: 1988-01-10 a 1989-07-05
+  teste       544 alvos: 1989-07-06 a 1990-12-31
+
+Melbourne - arquiteturas (formula do enunciado entre parenteses):
+  A - Referencia  layers = [7 10 1]                     p =    91 (91)
+  B - Larga       layers = [7 100 1]                    p =   901 (901)
+  C - Profunda    layers = [7 10 10 10 10 10 10 10 10 10 10 1] p =  1081 (1081)
+Melbourne - verificacao do gradiente (backprop vs diferencas finitas, h = 1e-6):
+  arq. A: erro relativo maximo 9.78e-09 | erro relativo da norma 5.05e-11 | erro absoluto maximo 6.37e-10
+  arq. B: erro relativo maximo 1.64e-07 | erro relativo da norma 1.03e-10 | erro absoluto maximo 2.65e-10
+  arq. C: erro relativo maximo 3.65e-07 | erro relativo da norma 2.84e-10 | erro absoluto maximo 3.92e-10
+
+######## Melbourne - afinacao do learning rate - Mini-batch GD ########
+Tuning Melbourne_A_gd (budget 500)
+    gd   lr = 1.00e-03 : mediana val 0.3188 | falhadas 0 | 155.5 s
+    gd   lr = 3.16e-03 : mediana val 0.3140 | falhadas 0 | 155.9 s
+    gd   lr = 1.00e-02 : mediana val 0.3110 | falhadas 0 | 199.0 s
+    gd   lr = 3.16e-02 : mediana val 0.3070 | falhadas 0 | 238.1 s
+    gd   lr = 1.00e-01 : mediana val 0.3082 | falhadas 0 | 237.9 s
+    gd   lr = 3.16e-01 : mediana val 0.3196 | falhadas 1 | 201.9 s
+Tuning Melbourne_B_gd (budget 500)
+    gd   lr = 1.00e-03 : mediana val 0.3193 | falhadas 0 | 302.0 s
+    gd   lr = 3.16e-03 : mediana val 0.3123 | falhadas 0 | 347.8 s
+    gd   lr = 1.00e-02 : mediana val 0.3054 | falhadas 0 | 222.7 s
+    gd   lr = 3.16e-02 : mediana val 0.3018 | falhadas 0 | 184.6 s
+    gd   lr = 1.00e-01 : mediana val 0.3068 | falhadas 0 | 190.5 s
+    gd   lr = 3.16e-01 : mediana val 1.0185 | falhadas 5 | 0.4 s
+Tuning Melbourne_C_gd (budget 500)
+    gd   lr = 1.00e-03 : mediana val 0.3070 | falhadas 0 | 542.1 s
+    gd   lr = 3.16e-03 : mediana val 0.3083 | falhadas 0 | 537.4 s
+    gd   lr = 1.00e-02 : mediana val 0.3116 | falhadas 0 | 537.9 s
+    gd   lr = 3.16e-02 : mediana val 0.3168 | falhadas 0 | 546.9 s
+    gd   lr = 1.00e-01 : mediana val 0.3344 | falhadas 0 | 546.0 s
+    gd   lr = 3.16e-01 : mediana val 0.3490 | falhadas 1 | 439.9 s
+Grelha alargada Melbourne_C_gd: lr = 3.16e-04
+    gd   lr = 3.16e-04 : mediana val 0.3286 | falhadas 0 | 540.7 s
+
+######## Melbourne - afinacao do learning rate - Adam ########
+Tuning Melbourne_A_adam (budget 500)
+    adam lr = 1.00e-04 : mediana val 0.3159 | falhadas 0 | 165.7 s
+    adam lr = 3.16e-04 : mediana val 0.3145 | falhadas 0 | 166.0 s
+    adam lr = 1.00e-03 : mediana val 0.3112 | falhadas 0 | 165.7 s
+    adam lr = 3.16e-03 : mediana val 0.3070 | falhadas 0 | 166.0 s
+    adam lr = 1.00e-02 : mediana val 0.3110 | falhadas 0 | 167.7 s
+    adam lr = 3.16e-02 : mediana val 0.3162 | falhadas 0 | 168.0 s
+Tuning Melbourne_B_adam (budget 500)
+    adam lr = 1.00e-04 : mediana val 0.3152 | falhadas 0 | 194.9 s
+    adam lr = 3.16e-04 : mediana val 0.3097 | falhadas 0 | 193.1 s
+    adam lr = 1.00e-03 : mediana val 0.3077 | falhadas 0 | 194.2 s
+    adam lr = 3.16e-03 : mediana val 0.3071 | falhadas 0 | 195.3 s
+    adam lr = 1.00e-02 : mediana val 0.3095 | falhadas 0 | 194.5 s
+    adam lr = 3.16e-02 : mediana val 0.3241 | falhadas 0 | 194.0 s
+Tuning Melbourne_C_adam (budget 500)
+    adam lr = 1.00e-04 : mediana val 0.3091 | falhadas 0 | 550.0 s
+    adam lr = 3.16e-04 : mediana val 0.3110 | falhadas 0 | 557.7 s
+    adam lr = 1.00e-03 : mediana val 0.3088 | falhadas 0 | 553.2 s
+    adam lr = 3.16e-03 : mediana val 0.3211 | falhadas 0 | 558.1 s
+    adam lr = 1.00e-02 : mediana val 0.3321 | falhadas 0 | 560.3 s
+    adam lr = 3.16e-02 : mediana val 0.5042 | falhadas 0 | 562.4 s
+
+Melbourne - afinacao do learning rate (orcamento 500; mediana da melhor MSE de validacao, 5 repeticoes):
+  A gd   | 1e-03:0.3188  3e-03:0.3140  1e-02:0.3110  3e-02:0.3070* 1e-01:0.3082  3e-01:0.3196  | escolhido 3e-02 (0.3062 +/- 0.0039)  [1 runs divergiram]
+  A adam | 1e-04:0.3159  3e-04:0.3145  1e-03:0.3112  3e-03:0.3070* 1e-02:0.3110  3e-02:0.3162  | escolhido 3e-03 (0.3077 +/- 0.0029)
+  B gd   | 1e-03:0.3193  3e-03:0.3123  1e-02:0.3054  3e-02:0.3018* 1e-01:0.3068  3e-01:1.0185  | escolhido 3e-02 (0.3023 +/- 0.0013)  [5 runs divergiram]
+  B adam | 1e-04:0.3152  3e-04:0.3097  1e-03:0.3077  3e-03:0.3071* 1e-02:0.3095  3e-02:0.3241  | escolhido 3e-03 (0.3075 +/- 0.0017)
+  C gd   | 3e-04:0.3286  1e-03:0.3070* 3e-03:0.3083  1e-02:0.3116  3e-02:0.3168  1e-01:0.3344  3e-01:0.3490  | escolhido 1e-03 (0.3116 +/- 0.0071)  [1 runs divergiram]
+  C adam | 1e-04:0.3091  3e-04:0.3110  1e-03:0.3088* 3e-03:0.3211  1e-02:0.3321  3e-02:0.5042  | escolhido 1e-03 (0.3099 +/- 0.0035)
+
+Melbourne - estabilidade da escolha (retirando uma repeticao de cada vez):
+  A gd   | escolha igual em 5/5
+  A adam | escolha igual em 5/5
+  B gd   | escolha igual em 5/5
+  B adam | escolha igual em 4/5 | alternativa: 1e-03  (distancia na grelha 1, perda de validacao +0.0006)
+  C gd   | escolha igual em 2/5 | alternativa: 3e-03  (distancia na grelha 1, perda de validacao +0.0013)
+  C adam | escolha igual em 5/5
+  Total: escolha igual em 26/30 exclusoes (87%); quando mudou, no maximo 1 posicao(oes) na grelha e +0.0013 na perda de validacao
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+
+######## Melbourne - Mini-batch GD ########
+=== Melbourne | Mini-batch GD | A - Referencia (91 parametros, lr 3e-02, orcamento 500) ===
+    run  1/30: RMSE teste 2.195 degC | R2 0.683 | melhor epoch  282 |   31.6 s
+    run  2/30: RMSE teste 2.203 degC | R2 0.680 | melhor epoch  142 |   31.3 s
+    run  3/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch  154 |   31.3 s
+    run  4/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  140 |   31.9 s
+    run  5/30: RMSE teste 2.168 degC | R2 0.691 | melhor epoch   37 |   31.3 s
+    run  6/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  233 |   31.4 s
+    run  7/30: RMSE teste 2.191 degC | R2 0.684 | melhor epoch  130 |   31.3 s
+    run  8/30: RMSE teste 2.167 degC | R2 0.691 | melhor epoch  183 |   31.3 s
+    run  9/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch  155 |   31.3 s
+    run 10/30: RMSE teste 2.181 degC | R2 0.687 | melhor epoch   95 |   31.3 s
+    run 11/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch   73 |   31.4 s
+    run 12/30: RMSE teste 2.162 degC | R2 0.692 | melhor epoch  107 |   31.3 s
+    run 13/30: RMSE teste 2.228 degC | R2 0.673 | melhor epoch  233 |   31.3 s
+    run 14/30: RMSE teste 2.173 degC | R2 0.689 | melhor epoch   39 |   31.3 s
+    run 15/30: RMSE teste 2.140 degC | R2 0.698 | melhor epoch   65 |   31.4 s
+    run 16/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch  154 |   31.3 s
+    run 17/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch  176 |   31.3 s
+    run 18/30: RMSE teste 2.193 degC | R2 0.683 | melhor epoch  180 |   31.3 s
+    run 19/30: RMSE teste 2.187 degC | R2 0.685 | melhor epoch   84 |   31.5 s
+    run 20/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch  123 |   31.9 s
+    run 21/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  117 |   32.1 s
+    run 22/30: RMSE teste 2.199 degC | R2 0.682 | melhor epoch  303 |   31.6 s
+    run 23/30: RMSE teste 2.152 degC | R2 0.695 | melhor epoch  103 |   31.5 s
+    run 24/30: RMSE teste 2.188 degC | R2 0.685 | melhor epoch  102 |   31.7 s
+    run 25/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   68 |   31.7 s
+    run 26/30: RMSE teste 2.185 degC | R2 0.686 | melhor epoch  363 |   31.6 s
+    run 27/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   49 |   31.7 s
+    run 28/30: RMSE teste 2.216 degC | R2 0.677 | melhor epoch  108 |   31.7 s
+    run 29/30: RMSE teste 2.160 degC | R2 0.693 | melhor epoch   78 |   31.7 s
+    run 30/30: RMSE teste 2.194 degC | R2 0.683 | melhor epoch  141 |   31.8 s
+    -> RMSE teste: mediana 2.179 degC (Q1 2.169, Q3 2.190) | media 2.180 +/- 0.018 | R2 medio 0.687 | tempo medio 31.5 s | divergiram 0
+=== Melbourne | Mini-batch GD | B - Larga (901 parametros, lr 3e-02, orcamento 500) ===
+    run  1/30: RMSE teste 2.182 degC | R2 0.687 | melhor epoch  102 |   37.3 s
+    run  2/30: RMSE teste 2.200 degC | R2 0.681 | melhor epoch  178 |   36.5 s
+    run  3/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch  154 |   36.8 s
+    run  4/30: RMSE teste 2.181 degC | R2 0.687 | melhor epoch  128 |   36.6 s
+    run  5/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch  179 |   36.5 s
+    run  6/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch   58 |   36.5 s
+    run  7/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch  168 |   36.6 s
+    run  8/30: RMSE teste 2.173 degC | R2 0.689 | melhor epoch  110 |   36.5 s
+    run  9/30: RMSE teste 2.208 degC | R2 0.679 | melhor epoch  145 |   36.6 s
+    run 10/30: RMSE teste 2.222 degC | R2 0.675 | melhor epoch  134 |   36.4 s
+    run 11/30: RMSE teste 2.177 degC | R2 0.688 | melhor epoch  198 |   36.5 s
+    run 12/30: RMSE teste 2.169 degC | R2 0.690 | melhor epoch  207 |   36.6 s
+    run 13/30: RMSE teste 2.202 degC | R2 0.681 | melhor epoch  152 |   44.9 s
+    run 14/30: RMSE teste 2.176 degC | R2 0.688 | melhor epoch  168 |   40.2 s
+    run 15/30: RMSE teste 2.169 degC | R2 0.690 | melhor epoch   65 |   40.4 s
+    run 16/30: RMSE teste 2.225 degC | R2 0.674 | melhor epoch  234 |   39.7 s
+    run 17/30: RMSE teste 2.171 degC | R2 0.690 | melhor epoch   69 |   42.0 s
+    run 18/30: RMSE teste 2.169 degC | R2 0.690 | melhor epoch  132 |   41.7 s
+    run 19/30: RMSE teste 2.199 degC | R2 0.682 | melhor epoch  289 |   39.0 s
+    run 20/30: RMSE teste 2.212 degC | R2 0.678 | melhor epoch  194 |   37.3 s
+    run 21/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  175 |   37.3 s
+    run 22/30: RMSE teste 2.195 degC | R2 0.683 | melhor epoch  136 |   37.2 s
+    run 23/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch  103 |   36.8 s
+    run 24/30: RMSE teste 2.206 degC | R2 0.679 | melhor epoch  102 |   36.8 s
+    run 25/30: RMSE teste 2.175 degC | R2 0.688 | melhor epoch  186 |   36.7 s
+    run 26/30: RMSE teste 2.181 degC | R2 0.687 | melhor epoch  173 |   36.7 s
+    run 27/30: RMSE teste 2.162 degC | R2 0.692 | melhor epoch  248 |   36.7 s
+    run 28/30: RMSE teste 2.190 degC | R2 0.684 | melhor epoch  196 |   36.7 s
+    run 29/30: RMSE teste 2.181 degC | R2 0.687 | melhor epoch  207 |   36.8 s
+    run 30/30: RMSE teste 2.202 degC | R2 0.681 | melhor epoch  190 |   36.7 s
+    -> RMSE teste: mediana 2.181 degC (Q1 2.174, Q3 2.200) | media 2.187 +/- 0.017 | R2 medio 0.685 | tempo medio 37.8 s | divergiram 0
+=== Melbourne | Mini-batch GD | C - Profunda (1081 parametros, lr 1e-03, orcamento 500) ===
+    run  1/30: RMSE teste 2.139 degC | R2 0.699 | melhor epoch  468 |  108.5 s
+    run  2/30: RMSE teste 2.200 degC | R2 0.681 | melhor epoch  461 |  109.5 s
+    run  3/30: RMSE teste 2.170 degC | R2 0.690 | melhor epoch  498 |  109.3 s
+    run  4/30: RMSE teste 2.189 degC | R2 0.685 | melhor epoch  452 |  109.2 s
+    run  5/30: RMSE teste 2.166 degC | R2 0.691 | melhor epoch  411 |  108.4 s
+    run  6/30: RMSE teste 2.193 degC | R2 0.683 | melhor epoch  453 |  109.0 s
+    run  7/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  451 |  108.8 s
+    run  8/30: RMSE teste 2.182 degC | R2 0.687 | melhor epoch  490 |  109.5 s
+    run  9/30: RMSE teste 2.209 degC | R2 0.679 | melhor epoch  462 |  108.9 s
+    run 10/30: RMSE teste 2.195 degC | R2 0.683 | melhor epoch  497 |  109.0 s
+    run 11/30: RMSE teste 2.191 degC | R2 0.684 | melhor epoch  351 |  108.7 s
+    run 12/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch  497 |  109.5 s
+    run 13/30: RMSE teste 2.209 degC | R2 0.679 | melhor epoch  500 |  109.2 s
+    run 14/30: RMSE teste 2.171 degC | R2 0.690 | melhor epoch  495 |  108.8 s
+    run 15/30: RMSE teste 2.170 degC | R2 0.690 | melhor epoch  491 |  108.9 s
+    run 16/30: RMSE teste 2.198 degC | R2 0.682 | melhor epoch  400 |  110.0 s
+    run 17/30: RMSE teste 2.200 degC | R2 0.681 | melhor epoch  482 |  109.1 s
+    run 18/30: RMSE teste 2.211 degC | R2 0.678 | melhor epoch  420 |  108.3 s
+    run 19/30: RMSE teste 2.190 degC | R2 0.684 | melhor epoch  416 |  107.1 s
+    run 20/30: RMSE teste 2.184 degC | R2 0.686 | melhor epoch  489 |  108.2 s
+    run 21/30: RMSE teste 2.173 degC | R2 0.689 | melhor epoch  484 |  107.2 s
+    run 22/30: RMSE teste 2.154 degC | R2 0.694 | melhor epoch  460 |  107.0 s
+    run 23/30: RMSE teste 2.190 degC | R2 0.684 | melhor epoch  410 |  107.6 s
+    run 24/30: RMSE teste 2.204 degC | R2 0.680 | melhor epoch  481 |  107.5 s
+    run 25/30: RMSE teste 2.192 degC | R2 0.684 | melhor epoch  473 |  107.1 s
+    run 26/30: RMSE teste 2.247 degC | R2 0.668 | melhor epoch  482 |  107.4 s
+    run 27/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch  452 |  107.0 s
+    run 28/30: RMSE teste 2.198 degC | R2 0.682 | melhor epoch  437 |  107.2 s
+    run 29/30: RMSE teste 2.158 degC | R2 0.693 | melhor epoch  466 |  107.2 s
+    run 30/30: RMSE teste 2.177 degC | R2 0.688 | melhor epoch  500 |  107.1 s
+    -> RMSE teste: mediana 2.190 degC (Q1 2.171, Q3 2.198) | media 2.186 +/- 0.021 | R2 medio 0.685 | tempo medio 108.3 s | divergiram 0
+
+######## Melbourne - Adam ########
+=== Melbourne | Adam | A - Referencia (91 parametros, lr 3e-03, orcamento 500) ===
+    run  1/30: RMSE teste 2.158 degC | R2 0.693 | melhor epoch   68 |   33.3 s
+    run  2/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch   89 |   33.3 s
+    run  3/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch   26 |   33.3 s
+    run  4/30: RMSE teste 2.161 degC | R2 0.692 | melhor epoch   63 |   33.3 s
+    run  5/30: RMSE teste 2.150 degC | R2 0.696 | melhor epoch   42 |   33.3 s
+    run  6/30: RMSE teste 2.160 degC | R2 0.693 | melhor epoch   70 |   33.2 s
+    run  7/30: RMSE teste 2.166 degC | R2 0.691 | melhor epoch  118 |   33.4 s
+    run  8/30: RMSE teste 2.176 degC | R2 0.688 | melhor epoch   55 |   33.3 s
+    run  9/30: RMSE teste 2.203 degC | R2 0.681 | melhor epoch  302 |   33.3 s
+    run 10/30: RMSE teste 2.177 degC | R2 0.688 | melhor epoch   84 |   33.3 s
+    run 11/30: RMSE teste 2.201 degC | R2 0.681 | melhor epoch   61 |   33.3 s
+    run 12/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   67 |   33.2 s
+    run 13/30: RMSE teste 2.170 degC | R2 0.690 | melhor epoch   59 |   33.4 s
+    run 14/30: RMSE teste 2.168 degC | R2 0.691 | melhor epoch   39 |   33.5 s
+    run 15/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   23 |   33.4 s
+    run 16/30: RMSE teste 2.155 degC | R2 0.694 | melhor epoch   32 |   33.2 s
+    run 17/30: RMSE teste 2.160 degC | R2 0.693 | melhor epoch   42 |   33.3 s
+    run 18/30: RMSE teste 2.175 degC | R2 0.688 | melhor epoch   58 |   33.3 s
+    run 19/30: RMSE teste 2.164 degC | R2 0.692 | melhor epoch   78 |   33.3 s
+    run 20/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch  103 |   33.6 s
+    run 21/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   71 |   33.3 s
+    run 22/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch   81 |   33.3 s
+    run 23/30: RMSE teste 2.161 degC | R2 0.692 | melhor epoch   36 |   33.1 s
+    run 24/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   70 |   33.2 s
+    run 25/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   34 |   33.2 s
+    run 26/30: RMSE teste 2.156 degC | R2 0.694 | melhor epoch  429 |   33.1 s
+    run 27/30: RMSE teste 2.154 degC | R2 0.694 | melhor epoch  110 |   33.2 s
+    run 28/30: RMSE teste 2.162 degC | R2 0.692 | melhor epoch   42 |   33.1 s
+    run 29/30: RMSE teste 2.162 degC | R2 0.692 | melhor epoch   63 |   33.1 s
+    run 30/30: RMSE teste 2.176 degC | R2 0.688 | melhor epoch   52 |   33.2 s
+    -> RMSE teste: mediana 2.164 degC (Q1 2.161, Q3 2.174) | media 2.168 +/- 0.012 | R2 medio 0.691 | tempo medio 33.3 s | divergiram 0
+=== Melbourne | Adam | B - Larga (901 parametros, lr 3e-03, orcamento 500) ===
+    run  1/30: RMSE teste 2.188 degC | R2 0.685 | melhor epoch   68 |   39.0 s
+    run  2/30: RMSE teste 2.161 degC | R2 0.693 | melhor epoch   58 |   38.9 s
+    run  3/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch   48 |   41.6 s
+    run  4/30: RMSE teste 2.166 degC | R2 0.691 | melhor epoch   52 |   39.9 s
+    run  5/30: RMSE teste 2.184 degC | R2 0.686 | melhor epoch   42 |   38.8 s
+    run  6/30: RMSE teste 2.170 degC | R2 0.690 | melhor epoch   70 |   41.9 s
+    run  7/30: RMSE teste 2.182 degC | R2 0.686 | melhor epoch   68 |   41.2 s
+    run  8/30: RMSE teste 2.168 degC | R2 0.690 | melhor epoch   55 |   41.4 s
+    run  9/30: RMSE teste 2.188 degC | R2 0.685 | melhor epoch   55 |   41.5 s
+    run 10/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   64 |   41.2 s
+    run 11/30: RMSE teste 2.204 degC | R2 0.680 | melhor epoch   61 |   41.3 s
+    run 12/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch   87 |   41.3 s
+    run 13/30: RMSE teste 2.158 degC | R2 0.693 | melhor epoch   35 |   41.3 s
+    run 14/30: RMSE teste 2.200 degC | R2 0.681 | melhor epoch   39 |   41.6 s
+    run 15/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   32 |   41.6 s
+    run 16/30: RMSE teste 2.168 degC | R2 0.691 | melhor epoch   44 |   42.2 s
+    run 17/30: RMSE teste 2.219 degC | R2 0.676 | melhor epoch   42 |   41.6 s
+    run 18/30: RMSE teste 2.203 degC | R2 0.680 | melhor epoch   72 |   41.6 s
+    run 19/30: RMSE teste 2.187 degC | R2 0.685 | melhor epoch   47 |   41.6 s
+    run 20/30: RMSE teste 2.162 degC | R2 0.692 | melhor epoch   93 |   41.8 s
+    run 21/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch   28 |   41.4 s
+    run 22/30: RMSE teste 2.168 degC | R2 0.691 | melhor epoch   83 |   41.2 s
+    run 23/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   53 |   41.3 s
+    run 24/30: RMSE teste 2.182 degC | R2 0.686 | melhor epoch   77 |   41.2 s
+    run 25/30: RMSE teste 2.181 degC | R2 0.687 | melhor epoch   45 |   41.5 s
+    run 26/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch   61 |   41.5 s
+    run 27/30: RMSE teste 2.188 degC | R2 0.685 | melhor epoch   49 |   41.3 s
+    run 28/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch  165 |   41.4 s
+    run 29/30: RMSE teste 2.164 degC | R2 0.692 | melhor epoch   45 |   41.6 s
+    run 30/30: RMSE teste 2.167 degC | R2 0.691 | melhor epoch   52 |   41.5 s
+    -> RMSE teste: mediana 2.182 degC (Q1 2.167, Q3 2.187) | media 2.179 +/- 0.015 | R2 medio 0.687 | tempo medio 41.2 s | divergiram 0
+=== Melbourne | Adam | C - Profunda (1081 parametros, lr 1e-03, orcamento 500) ===
+    run  1/30: RMSE teste 2.143 degC | R2 0.698 | melhor epoch   31 |  121.3 s
+    run  2/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch   34 |  119.9 s
+    run  3/30: RMSE teste 2.133 degC | R2 0.700 | melhor epoch   23 |  118.9 s
+    run  4/30: RMSE teste 2.142 degC | R2 0.698 | melhor epoch   17 |  118.5 s
+    run  5/30: RMSE teste 2.175 degC | R2 0.688 | melhor epoch   42 |  119.5 s
+    run  6/30: RMSE teste 2.184 degC | R2 0.686 | melhor epoch   36 |  119.7 s
+    run  7/30: RMSE teste 2.157 degC | R2 0.694 | melhor epoch   33 |  118.5 s
+    run  8/30: RMSE teste 2.202 degC | R2 0.681 | melhor epoch   99 |  118.7 s
+    run  9/30: RMSE teste 2.194 degC | R2 0.683 | melhor epoch   48 |  118.8 s
+    run 10/30: RMSE teste 2.169 degC | R2 0.690 | melhor epoch   82 |  119.8 s
+    run 11/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch   39 |  118.4 s
+    run 12/30: RMSE teste 2.167 degC | R2 0.691 | melhor epoch   44 |  118.6 s
+    run 13/30: RMSE teste 2.156 degC | R2 0.694 | melhor epoch   59 |  118.7 s
+    run 14/30: RMSE teste 2.151 degC | R2 0.695 | melhor epoch   51 |  118.7 s
+    run 15/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch   22 |  118.7 s
+    run 16/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch   72 |  118.3 s
+    run 17/30: RMSE teste 2.193 degC | R2 0.683 | melhor epoch   57 |  118.9 s
+    run 18/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch   27 |  119.0 s
+    run 19/30: RMSE teste 2.208 degC | R2 0.679 | melhor epoch   47 |  120.5 s
+    run 20/30: RMSE teste 2.196 degC | R2 0.683 | melhor epoch   37 |  121.4 s
+    run 21/30: RMSE teste 2.185 degC | R2 0.686 | melhor epoch   80 |  120.9 s
+    run 22/30: RMSE teste 2.144 degC | R2 0.697 | melhor epoch  101 |  121.1 s
+    run 23/30: RMSE teste 2.207 degC | R2 0.679 | melhor epoch  103 |  120.9 s
+    run 24/30: RMSE teste 2.150 degC | R2 0.696 | melhor epoch   30 |  120.9 s
+    run 25/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch   20 |  121.6 s
+    run 26/30: RMSE teste 2.166 degC | R2 0.691 | melhor epoch   32 |  120.9 s
+    run 27/30: RMSE teste 2.155 degC | R2 0.694 | melhor epoch   49 |  120.0 s
+    run 28/30: RMSE teste 2.175 degC | R2 0.689 | melhor epoch   42 |  118.7 s
+    run 29/30: RMSE teste 2.151 degC | R2 0.695 | melhor epoch   45 |  119.1 s
+    run 30/30: RMSE teste 2.162 degC | R2 0.692 | melhor epoch   54 |  118.8 s
+    -> RMSE teste: mediana 2.172 degC (Q1 2.155, Q3 2.184) | media 2.171 +/- 0.020 | R2 medio 0.690 | tempo medio 119.6 s | divergiram 0
+
+######## Melbourne - BFGS ########
+=== Melbourne | BFGS | A - Referencia (91 parametros, line search, orcamento 500) ===
+    run  1/30: RMSE teste 2.194 degC | R2 0.683 | melhor epoch   66 |    1.4 s
+    run  2/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  124 |    1.4 s
+    run  3/30: RMSE teste 2.176 degC | R2 0.688 | melhor epoch   37 |    1.5 s
+    run  4/30: RMSE teste 2.184 degC | R2 0.686 | melhor epoch  119 |    1.4 s
+    run  5/30: RMSE teste 2.177 degC | R2 0.688 | melhor epoch   83 |    1.4 s
+    run  6/30: RMSE teste 2.173 degC | R2 0.689 | melhor epoch  124 |    1.4 s
+    run  7/30: RMSE teste 2.195 degC | R2 0.683 | melhor epoch   42 |    1.4 s
+    run  8/30: RMSE teste 2.170 degC | R2 0.690 | melhor epoch   62 |    1.4 s
+    run  9/30: RMSE teste 2.160 degC | R2 0.693 | melhor epoch   74 |    1.4 s
+    run 10/30: RMSE teste 2.175 degC | R2 0.689 | melhor epoch   67 |    1.4 s
+    run 11/30: RMSE teste 2.164 degC | R2 0.692 | melhor epoch   96 |    1.4 s
+    run 12/30: RMSE teste 2.171 degC | R2 0.690 | melhor epoch  114 |    1.4 s
+    run 13/30: RMSE teste 2.181 degC | R2 0.687 | melhor epoch   19 |    1.4 s
+    run 14/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   96 |    1.4 s
+    run 15/30: RMSE teste 2.154 degC | R2 0.695 | melhor epoch   55 |    1.5 s
+    run 16/30: RMSE teste 2.175 degC | R2 0.689 | melhor epoch   71 |    1.4 s
+    run 17/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch   92 |    1.4 s
+    run 18/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch   44 |    1.4 s
+    run 19/30: RMSE teste 2.190 degC | R2 0.684 | melhor epoch   92 |    1.5 s
+    run 20/30: RMSE teste 2.182 degC | R2 0.687 | melhor epoch   45 |    1.4 s
+    run 21/30: RMSE teste 2.187 degC | R2 0.685 | melhor epoch  127 |    1.4 s
+    run 22/30: RMSE teste 2.192 degC | R2 0.684 | melhor epoch  116 |    1.4 s
+    run 23/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  101 |    1.4 s
+    run 24/30: RMSE teste 2.197 degC | R2 0.682 | melhor epoch  283 |    1.4 s
+    run 25/30: RMSE teste 2.198 degC | R2 0.682 | melhor epoch   64 |    1.4 s
+    run 26/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch  145 |    1.4 s
+    run 27/30: RMSE teste 2.196 degC | R2 0.682 | melhor epoch   53 |    1.4 s
+    run 28/30: RMSE teste 2.201 degC | R2 0.681 | melhor epoch   65 |    1.4 s
+    run 29/30: RMSE teste 2.195 degC | R2 0.683 | melhor epoch   60 |    1.5 s
+    run 30/30: RMSE teste 2.209 degC | R2 0.679 | melhor epoch  119 |    1.4 s
+    -> RMSE teste: mediana 2.180 degC (Q1 2.175, Q3 2.194) | media 2.182 +/- 0.013 | R2 medio 0.686 | tempo medio 1.4 s | divergiram 0
+=== Melbourne | BFGS | B - Larga (901 parametros, line search, orcamento 500) ===
+    run  1/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch   79 |   19.0 s
+    run  2/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   75 |   18.8 s
+    run  3/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch  109 |   18.9 s
+    run  4/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch  108 |   19.0 s
+    run  5/30: RMSE teste 2.166 degC | R2 0.691 | melhor epoch   77 |   18.9 s
+    run  6/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch   82 |   18.9 s
+    run  7/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch   81 |   18.9 s
+    run  8/30: RMSE teste 2.164 degC | R2 0.692 | melhor epoch   87 |   18.9 s
+    run  9/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   95 |   18.9 s
+    run 10/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch  102 |   19.5 s
+    run 11/30: RMSE teste 2.170 degC | R2 0.690 | melhor epoch  100 |   19.1 s
+    run 12/30: RMSE teste 2.182 degC | R2 0.687 | melhor epoch   92 |   18.9 s
+    run 13/30: RMSE teste 2.192 degC | R2 0.684 | melhor epoch  102 |   19.2 s
+    run 14/30: RMSE teste 2.160 degC | R2 0.693 | melhor epoch   96 |   19.0 s
+    run 15/30: RMSE teste 2.167 degC | R2 0.691 | melhor epoch  140 |   18.9 s
+    run 16/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch  108 |   18.8 s
+    run 17/30: RMSE teste 2.187 degC | R2 0.685 | melhor epoch   81 |   19.0 s
+    run 18/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch   98 |   18.9 s
+    run 19/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch  113 |   19.3 s
+    run 20/30: RMSE teste 2.167 degC | R2 0.691 | melhor epoch  105 |   19.1 s
+    run 21/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch   52 |   19.2 s
+    run 22/30: RMSE teste 2.179 degC | R2 0.687 | melhor epoch   73 |   18.9 s
+    run 23/30: RMSE teste 2.177 degC | R2 0.688 | melhor epoch  119 |   18.9 s
+    run 24/30: RMSE teste 2.187 degC | R2 0.685 | melhor epoch   88 |   18.8 s
+    run 25/30: RMSE teste 2.182 degC | R2 0.686 | melhor epoch  149 |   18.8 s
+    run 26/30: RMSE teste 2.185 degC | R2 0.686 | melhor epoch   70 |   18.9 s
+    run 27/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   96 |   18.7 s
+    run 28/30: RMSE teste 2.169 degC | R2 0.690 | melhor epoch   89 |   18.9 s
+    run 29/30: RMSE teste 2.200 degC | R2 0.681 | melhor epoch   74 |   19.8 s
+    run 30/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   75 |   18.9 s
+    -> RMSE teste: mediana 2.178 degC (Q1 2.170, Q3 2.182) | media 2.177 +/- 0.009 | R2 medio 0.688 | tempo medio 19.0 s | divergiram 0
+=== Melbourne | BFGS | C - Profunda (1081 parametros, line search, orcamento 500) ===
+    run  1/30: RMSE teste 2.126 degC | R2 0.702 | melhor epoch   56 |   25.2 s
+    run  2/30: RMSE teste 2.201 degC | R2 0.681 | melhor epoch   38 |   25.2 s
+    run  3/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   50 |   25.1 s
+    run  4/30: RMSE teste 2.184 degC | R2 0.686 | melhor epoch   51 |   25.2 s
+    run  5/30: RMSE teste 2.205 degC | R2 0.680 | melhor epoch   34 |   24.4 s
+    run  6/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   50 |   24.2 s
+    run  7/30: RMSE teste 2.164 degC | R2 0.692 | melhor epoch   43 |   22.3 s
+    run  8/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch   55 |   25.2 s
+    run  9/30: RMSE teste 2.178 degC | R2 0.688 | melhor epoch   71 |   25.4 s
+    run 10/30: RMSE teste 2.158 degC | R2 0.693 | melhor epoch   44 |   20.1 s
+    run 11/30: RMSE teste 2.241 degC | R2 0.669 | melhor epoch   44 |   25.4 s
+    run 12/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch   75 |   26.3 s
+    run 13/30: RMSE teste 2.185 degC | R2 0.686 | melhor epoch   76 |   24.5 s
+    run 14/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch   56 |   25.1 s
+    run 15/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   42 |   24.7 s
+    run 16/30: RMSE teste 2.171 degC | R2 0.690 | melhor epoch   79 |   24.8 s
+    run 17/30: RMSE teste 2.189 degC | R2 0.684 | melhor epoch   36 |   23.2 s
+    run 18/30: RMSE teste 2.174 degC | R2 0.689 | melhor epoch   70 |   25.1 s
+    run 19/30: RMSE teste 2.165 degC | R2 0.691 | melhor epoch   49 |   20.5 s
+    run 20/30: RMSE teste 2.191 degC | R2 0.684 | melhor epoch   42 |   25.1 s
+    run 21/30: RMSE teste 2.183 degC | R2 0.686 | melhor epoch   56 |   25.4 s
+    run 22/30: RMSE teste 2.163 degC | R2 0.692 | melhor epoch   62 |   22.6 s
+    run 23/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   62 |   24.8 s
+    run 24/30: RMSE teste 2.180 degC | R2 0.687 | melhor epoch   58 |   25.3 s
+    run 25/30: RMSE teste 2.204 degC | R2 0.680 | melhor epoch   70 |   25.2 s
+    run 26/30: RMSE teste 2.195 degC | R2 0.683 | melhor epoch  112 |   24.5 s
+    run 27/30: RMSE teste 2.157 degC | R2 0.694 | melhor epoch  117 |   24.9 s
+    run 28/30: RMSE teste 2.186 degC | R2 0.685 | melhor epoch   68 |   25.0 s
+    run 29/30: RMSE teste 2.177 degC | R2 0.688 | melhor epoch   85 |   24.2 s
+    run 30/30: RMSE teste 2.172 degC | R2 0.689 | melhor epoch   27 |   20.3 s
+    -> RMSE teste: mediana 2.178 degC (Q1 2.167, Q3 2.186) | media 2.179 +/- 0.020 | R2 medio 0.687 | tempo medio 24.3 s | divergiram 0
+
+Melbourne - modelos de referencia no teste:
+  persistencia      RMSE 2.575 degC | MAE 2.037 | R2 0.563
+  AR linear         RMSE 2.190 degC | MAE 1.719 | R2 0.684
+
+Melbourne - teste (30 runs), unidades originais
+Arquitetura     Alg.        RMSE (degC)              R2  mediana   melhor     pior  tempo(s)   falhas
+A - Referencia  GD       2.180 +/- 0.018  0.687 +/- 0.005    2.179    2.140    2.228     31.50        0
+A - Referencia  Adam     2.168 +/- 0.012  0.691 +/- 0.003    2.164    2.150    2.203     33.28        0
+A - Referencia  BFGS     2.182 +/- 0.013  0.686 +/- 0.004    2.180    2.154    2.209      1.43        0
+B - Larga       GD       2.187 +/- 0.017  0.685 +/- 0.005    2.181    2.162    2.225     37.77        0
+B - Larga       Adam     2.179 +/- 0.015  0.687 +/- 0.004    2.182    2.158    2.219     41.19        0
+B - Larga       BFGS     2.177 +/- 0.009  0.688 +/- 0.003    2.178    2.160    2.200     18.99        0
+C - Profunda    GD       2.186 +/- 0.021  0.685 +/- 0.006    2.190    2.139    2.247    108.34        0
+C - Profunda    Adam     2.171 +/- 0.020  0.690 +/- 0.006    2.172    2.133    2.208    119.60        0
+C - Profunda    BFGS     2.179 +/- 0.020  0.687 +/- 0.006    2.178    2.126    2.241     24.30        0
+  A - Referencia  Mini-batch GD  MAE 1.706 +/- 0.014 | melhor epoch mediana  126 | gradientes completos  500
+  A - Referencia  Adam           MAE 1.697 +/- 0.012 | melhor epoch mediana   63 | gradientes completos  500
+  A - Referencia  BFGS           MAE 1.707 +/- 0.010 | melhor epoch mediana   78 | gradientes completos  500
+  B - Larga       Mini-batch GD  MAE 1.715 +/- 0.015 | melhor epoch mediana  168 | gradientes completos  500
+  B - Larga       Adam           MAE 1.710 +/- 0.013 | melhor epoch mediana   54 | gradientes completos  500
+  B - Larga       BFGS           MAE 1.705 +/- 0.009 | melhor epoch mediana   94 | gradientes completos  500
+  C - Profunda    Mini-batch GD  MAE 1.714 +/- 0.016 | melhor epoch mediana  467 | gradientes completos  500
+  C - Profunda    Adam           MAE 1.701 +/- 0.019 | melhor epoch mediana   43 | gradientes completos  500
+  C - Profunda    BFGS           MAE 1.707 +/- 0.017 | melhor epoch mediana   56 | gradientes completos  500
+
+Melbourne - comparacao direta dos algoritmos (RMSE de teste, 30 runs emparelhadas)
+Arquitetura     Alg.  vitorias rank med.    mediana  epochs a 5%  seg. a 5%
+A - Referencia  GD        6/30      2.20      2.179           12       0.76
+A - Referencia  Adam     20/30      1.47      2.164            8       0.58
+A - Referencia  BFGS      4/30      2.33      2.180           23       0.07
+  Wilcoxon emparelhado:  GD vs Adam p = 0.004 -> Adam melhor |  GD vs BFGS p = 0.478 -> sem diferenca |  Adam vs BFGS p = 0.001 -> Adam melhor 
+B - Larga       GD        8/30      2.20      2.181           23       1.71
+B - Larga       Adam     13/30      1.93      2.182            8       0.67
+B - Larga       BFGS      9/30      1.87      2.178           29       0.96
+  Wilcoxon emparelhado:  GD vs Adam p = 0.159 -> sem diferenca |  GD vs BFGS p = 0.033 -> BFGS melhor |  Adam vs BFGS p = 0.586 -> sem diferenca 
+C - Profunda    GD        5/30      2.33      2.190          166      36.19
+C - Profunda    Adam     16/30      1.70      2.172           12       2.72
+C - Profunda    BFGS      9/30      1.97      2.178           32       1.44
+  Wilcoxon emparelhado:  GD vs Adam p = 0.004 -> Adam melhor |  GD vs BFGS p = 0.066 -> sem diferenca |  Adam vs BFGS p = 0.098 -> sem diferenca 
+warning: legend: 'best' not yet implemented for location specifier, using 'northeast' instead
+
+Tabelas em resultados\tabelas.txt | figuras em figuras
